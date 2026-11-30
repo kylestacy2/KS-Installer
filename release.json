@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "id": "trial-2026-11-25-ui-refresh",
-  "label": "KSE Touch Full \u00b7 UI refresh and shared keyboard \u00b7 25 November 2026",
+  "id": "v1.0",
+  "label": "KSE Touch 1.0 \u00b7 30 November 2026",
   "board": "tx16smk3",
-  "commit": "e22d5d62a9c45e21d2699a89bb7bdb53033cb328",
-  "releaseURL": "https://github.com/kylestacy2/KSE-Touch/releases/tag/trial-2026-11-25-ui-refresh",
+  "commit": "8ca897d81ffdafedb7e66331fa9e6a8ee1839450",
+  "releaseURL": "https://github.com/kylestacy2/KSE-Touch/releases/tag/v1.0",
   "zip": {
     "name": "EdgeTXKSE.zip",
-    "sha256": "1af1551a9cba92e80873df4b6f5cb2db1045fdfa07d8f86e19dcc09e58e61dd5",
-    "size": 91766749
+    "sha256": "0df305737539481be207e3e525c1a9e1b6bd75c5d32ff4807caabeb55ccee963",
+    "size": 91832780
   },
   "files": [
     {
@@ -1226,8 +1226,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/hangarHome.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/hangarHome.lua",
-      "sha256": "c90e400096a520fc709657e31503f55280edbefe797cfbe4d99a3a034eed38bd",
-      "size": 3806
+      "sha256": "10dd269b1a0fe5a966f80fb8b478423925c55e4d8544eb6068a867c21a328702",
+      "size": 4376
     },
     {
       "path": "SCRIPTS/RF2/LVGL/hangarPage.lua",
@@ -2312,8 +2312,8 @@
     {
       "path": "SCRIPTS/RF2/ui_lvgl_framework.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/ui_lvgl_framework.lua",
-      "sha256": "86a6139e5d148280b4bf2d766b9b796da41ae8b48ad3e9016d02e82ae6bf477b",
-      "size": 35483
+      "sha256": "ca68db1598bf2eb1fdfbb1952aa761e6cec20db3635a14d1f1fa692374483871",
+      "size": 35707
     },
     {
       "path": "SCRIPTS/RF2/ui_lvgl_runner.lua",
@@ -2606,8 +2606,8 @@
     {
       "path": "WIDGETS/KSETouch/main.lua",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/main.lua",
-      "sha256": "0aaddda2e092b9a2ea246005868c69b6ea196dacbc42c6efff6d16432a88e6a0",
-      "size": 348588
+      "sha256": "c984edd42b99ac389cdca2decede5fd67d42509180885dc41ba405f5fd13a278",
+      "size": 373275
     },
     {
       "path": "WIDGETS/KSETouch/telemetryTiles.lua",
@@ -2630,8 +2630,8 @@
   ],
   "firmware": {
     "archive": "EdgeTXKSE/Firmware/TX16S-MK3-MAX-2.12.1-KS.uf2",
-    "sha256": "12f816da320204e3f9860fdd5b565dbfe616b4cc53cafbd9b28f424fc485de63",
-    "size": 5291520
+    "sha256": "46abb6e8038563ed1c27f2b74235eb918ce3604b15fc3f705e990269bd668b93",
+    "size": 5338624
   },
   "settings": {
     "path": "SCRIPTS/RF2/settings.lua",
