@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "id": "v1.0",
-  "label": "KSE Touch 1.0 \u00b7 30 November 2026",
+  "label": "KSE Touch 1.0 \u00b7 3 December 2026",
   "board": "tx16smk3",
-  "commit": "8ca897d81ffdafedb7e66331fa9e6a8ee1839450",
+  "commit": "3dc15dfe1ef74a527cc2ce92655973227298c25a",
   "releaseURL": "https://github.com/kylestacy2/KSE-Touch/releases/tag/v1.0",
   "zip": {
     "name": "EdgeTXKSE.zip",
-    "sha256": "0df305737539481be207e3e525c1a9e1b6bd75c5d32ff4807caabeb55ccee963",
-    "size": 91832780
+    "sha256": "ac5a59276b1953dc608d7a28b5008591332585a50f51a86f5a31c4bc139194ac",
+    "size": 92342251
   },
   "files": [
     {
@@ -2598,16 +2598,58 @@
       "size": 651340
     },
     {
+      "path": "WIDGETS/KSETouch/guide/dashboard-settings.png",
+      "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/dashboard-settings.png",
+      "sha256": "1f7d239a05b97a88fe62f3948980eb5ddb06a989f086ad7ef163bb9da9d036f9",
+      "size": 29370
+    },
+    {
+      "path": "WIDGETS/KSETouch/guide/dashboard.png",
+      "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/dashboard.png",
+      "sha256": "2277e74a4103552ae9d4fdf6174f2122ebac7b73adad302d171a6342146b4ba0",
+      "size": 42354
+    },
+    {
+      "path": "WIDGETS/KSETouch/guide/debrief.png",
+      "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/debrief.png",
+      "sha256": "318d1e85c51bc508b3beab884ade4a03c26310ee6227c57261363032dd36ddc0",
+      "size": 42320
+    },
+    {
+      "path": "WIDGETS/KSETouch/guide/keyboard.png",
+      "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/keyboard.png",
+      "sha256": "12244288fd85e4461f22e1573451bfaf52efc59ef777278a7dab596f3eee89e2",
+      "size": 22237
+    },
+    {
+      "path": "WIDGETS/KSETouch/guide/layout.png",
+      "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/layout.png",
+      "sha256": "ba5bf6b97de6b054bce92f5d3f36308595d613081a72d0ed3c19a2c0426f60a3",
+      "size": 32597
+    },
+    {
+      "path": "WIDGETS/KSETouch/guide/sys-tiles.png",
+      "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/sys-tiles.png",
+      "sha256": "14e1ed651ec8081d4ef8fdf85acfdd23d059d49a1c58c9c87bb8aa424b177eac",
+      "size": 45435
+    },
+    {
+      "path": "WIDGETS/KSETouch/guide/tools.png",
+      "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/tools.png",
+      "sha256": "a4f34edafa55b2278bf94549ea555f361d49089c08f976c04f5ae3f7be80a446",
+      "size": 29341
+    },
+    {
       "path": "WIDGETS/KSETouch/layoutEditor.lua",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/layoutEditor.lua",
-      "sha256": "62be2db3c0ad1730dfa62547d5a988ec31205c49bd95104a07d5e4e0e4b38e51",
-      "size": 16650
+      "sha256": "a5f95a7d07139c67fd4efeb8365597cf11eafa782b5811dafeaa24dab34aca0b",
+      "size": 16955
     },
     {
       "path": "WIDGETS/KSETouch/main.lua",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/main.lua",
-      "sha256": "c984edd42b99ac389cdca2decede5fd67d42509180885dc41ba405f5fd13a278",
-      "size": 373275
+      "sha256": "9b59b3e2ea005678635f80019029ac76974de35a2f4b43820707ab518fcf52c3",
+      "size": 380974
     },
     {
       "path": "WIDGETS/KSETouch/telemetryTiles.lua",
@@ -2630,8 +2672,8 @@
   ],
   "firmware": {
     "archive": "EdgeTXKSE/Firmware/TX16S-MK3-MAX-2.12.1-KS.uf2",
-    "sha256": "46abb6e8038563ed1c27f2b74235eb918ce3604b15fc3f705e990269bd668b93",
-    "size": 5338624
+    "sha256": "27bcffc44fb1ef1f036acb1cb81c8c934b9836c715ba2eaa20bb8defa101fd50",
+    "size": 5359104
   },
   "settings": {
     "path": "SCRIPTS/RF2/settings.lua",
