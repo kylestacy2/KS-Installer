@@ -2,7 +2,7 @@
 
 [Open the radio installer](https://kylestacy2.github.io/KS-Installer/) · [Browse the artwork gallery](https://kylestacy2.github.io/KS-Installer/gallery/)
 
-KSE Touch is a closed beta. Download `EdgeTXKSE.zip` from the private KSE-Touch release named on the installer page (beta access required), then choose it in step 01 on a TX16S MK3 or MK3 MAX from a supported desktop browser. The installer never offers release files itself; it only checks the ZIP you choose against `release.json`.
+KSE Touch is a closed beta. Download `EdgeTXKSE.zip` from the private KSE-Touch release named on the installer page (beta access required), then choose it in step 01 on a TX16S MK3 or MK3 MAX from a supported desktop browser. The installer never offers release files itself. It accepts **every KSE Touch version**: the release in `release.json` is matched exactly (whole-ZIP SHA-256 and every file), and any other `EdgeTXKSE.zip` is checked against the `SHA256SUMS.txt` inside it, the same list `release.json` is built from (every SD file, the RF2 settings defaults and the firmware). Such a package may not write models, radio settings or RF preferences, its firmware must carry a KSE Touch `2.12.1-KS…` tag, and the UF2 must keep the bootloader. The page labels it "checked against its own checksums", since that proves the download is complete and unchanged but not who built it.
 
 1. Load the release. In **Make it yours**, choose any model images, wallpapers or startup screens you want to add, or continue with the release as supplied.
 2. Connect the radio in bootloader mode, select its SD and UF2 drives, and preview the changes.

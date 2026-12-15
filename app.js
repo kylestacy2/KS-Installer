@@ -1,10 +1,11 @@
-import {loadRelease,encode,utf8} from './zip.js';
+import {loadPackage,encode,utf8} from './zip.js';
 import {Installer,parseUF2,JOURNAL,FIRMWARE_PHASES} from './core.js';
 import {BrowserFS,separateHandles} from './fs.js';
 import {makeDemo} from './demo.js';
 import {loadCatalog,loadArtwork,selectArtwork,artworkIdentity,artworkThumbnailURL} from './artwork.js';
 const $=id=>document.getElementById(id);
-let release,files,sd,boot,backup,engine,demo=false,busy=false,cancel=false,scanned=false,backupReady=false,sdReady=false,complete=false,resumeReady=false,recoveryReady=false;
+// pinned: the latest published release (release.json); release: the package in use.
+let pinned,release,files,sd,boot,backup,engine,demo=false,busy=false,cancel=false,scanned=false,backupReady=false,sdReady=false,complete=false,resumeReady=false,recoveryReady=false;
 const activity=[];let messageTimer,demoDrives;
 let artworkCatalog=null,artwork=[],artworkFiles=new Map(),artworkIds=new Set(),artworkControls=[];
 const sdPhases=['sd-verified','verified',...FIRMWARE_PHASES];
@@ -212,12 +213,15 @@ function clearLoadedRelease(){
   $('one-radio').checked=$('reconnected').checked=false;$('plan').hidden=true;resetSteps();
 }
 function showRelease(){
-  $('release-label').textContent=release.label;$('release-link').href=release.releaseURL;$('release-link').hidden=false;
+  $('release-label').textContent=release.label;
+  if(release.releaseURL){$('release-link').href=release.releaseURL;$('release-link').hidden=false;}else $('release-link').hidden=true;
 }
-function acceptRelease(candidate,loaded){
+function acceptRelease({manifest,files:loaded,published}){
   parseUF2(loaded.get('@firmware'),{installer:true});
-  release=candidate;files=loaded;showRelease();
-  stage('Release verified.','Choose any optional images, then connect the radio in bootloader mode and select its two drives.');log('Release hash and all '+files.size+' install resources match '+release.id+'.');
+  release=manifest;files=loaded;showRelease();
+  stage('Release verified.','Choose any optional images, then connect the radio in bootloader mode and select its two drives.');
+  log(published?'Release hash and all '+files.size+' install resources match '+release.id+'.'
+    :'Package checked: all '+files.size+' install resources match its own SHA256SUMS.txt ('+release.firmwareTag+'). It is not the published release this page lists, so make sure it came from Kyle.');
 }
 $('choose-zip').onclick=()=>{if(canLoadRelease())$('zip').click();};
 $('zip').onchange=()=>{
@@ -225,9 +229,9 @@ $('zip').onchange=()=>{
   const blob=$('zip').files[0];if(!blob)return;
   return action('Checking the release…',async()=>{
     clearLoadedRelease();
-    const candidate=release;
-    // Only the full EdgeTXKSE.zip from the private release is accepted; there is no public download.
-    try{acceptRelease(candidate,await loadRelease(blob,candidate,(n,t)=>progress(n,t),()=>cancel));}
+    // Any KSE Touch EdgeTXKSE.zip: the published release is matched exactly,
+    // any other version against its own checksum list (zip.js loadPackage).
+    try{acceptRelease(await loadPackage(blob,pinned,{progress:(n,t)=>progress(n,t),cancel:()=>cancel,parseFirmware:bytes=>parseUF2(bytes,{installer:true})}));}
     finally{$('zip').value='';}
   },'release');
 };
@@ -350,6 +354,7 @@ window.addEventListener('beforeunload',event=>{if(busy||(engine?.backupSkipped&&
 try{
   const response=await fetch('./release.json',{cache:'no-store'});if(!response.ok)throw Error('Release information is unavailable');const candidate=await response.json();
   if(candidate.firmwareWriteEnabled!==true)throw Error('This release does not enable the verified UF2 copy step');
+  pinned=candidate;
   if(!busy&&!files&&!demo){release=candidate;showRelease();}
   if(!supported()){stage('Open this in desktop Chrome or Edge.','This browser cannot access selected drive folders. You can still try the demo.');log('Drive access unavailable in this browser. Demo remains available.');}
 }catch(e){if(!busy&&!files&&!demo){message(e.message);stage('Release unavailable.','Reload this page to try again.');}}draw();
