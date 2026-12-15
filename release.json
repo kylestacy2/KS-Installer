@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "id": "v1.0.0-dev",
-  "label": "KSE Touch 1.0.0-dev \u00b7 14 December 2026",
+  "id": "v1.0.1-dev",
+  "label": "KSE Touch 1.0.1-dev \u00b7 15 December 2026",
   "board": "tx16smk3",
-  "commit": "adeb40408326e3fb9a5152cdafbd495e4351930f",
-  "releaseURL": "https://github.com/kylestacy2/KSE-Touch/releases/tag/v1.0.0-dev",
+  "commit": "74d6b6f7066569ee2e89fa052e0b4482c99e3869",
+  "releaseURL": "https://github.com/kylestacy2/KSE-Touch/releases/tag/v1.0.1-dev",
   "zip": {
     "name": "EdgeTXKSE.zip",
-    "sha256": "a8c3398360f2c2ff36b89746d3819f4ac63bcac3388796ead2acdefa0af03de3",
-    "size": 92967295
+    "sha256": "90aebc1a49e6cfab47be7ca11d5182b599857e3f8cce01b4b84e96de43985031",
+    "size": 93104518
   },
   "files": [
     {
@@ -146,14 +146,26 @@
     {
       "path": "SCRIPTS/RF2/F/hangarConfig.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/F/hangarConfig.lua",
-      "sha256": "4da0bfc936b429abb851d9d8a413620571234fd2751d1f42d402cbf9d03b3849",
-      "size": 4047
+      "sha256": "cc6650fa29683ef6d344898ddea5e0090a67d10a7403928d4c5c2c7fec39a0f2",
+      "size": 4282
     },
     {
       "path": "SCRIPTS/RF2/F/hasSensor.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/F/hasSensor.lua",
       "sha256": "d98cc110a46166f8d65b0454ca013975cc9524c13d6c615fb29d7eca04719990",
       "size": 299
+    },
+    {
+      "path": "SCRIPTS/RF2/F/heliSetup.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/F/heliSetup.lua",
+      "sha256": "604edf41f5dd1fbd2c869efd36b5e7e2dcd2d60999edbec1d25b05346fd1d0f3",
+      "size": 2566
+    },
+    {
+      "path": "SCRIPTS/RF2/F/heliWizard.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/F/heliWizard.lua",
+      "sha256": "060d95bd60bdbda44c26a0c15bc1cdaa71be63689e907093ab2abacdbe2b164e",
+      "size": 2339
     },
     {
       "path": "SCRIPTS/RF2/F/incMax.lua",
@@ -170,20 +182,20 @@
     {
       "path": "SCRIPTS/RF2/F/navigation.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/F/navigation.lua",
-      "sha256": "0b4fbde9316867325ad7e1c628e7d1678cad3eb40c1b2eff07a0c266e048d8ef",
-      "size": 3679
+      "sha256": "5b243b12bc337c2775661aea6e56e82e27868dceb5d0a4ee5c35c42b8dc8a652",
+      "size": 4717
     },
     {
       "path": "SCRIPTS/RF2/F/pageCleanup.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/F/pageCleanup.lua",
-      "sha256": "d56c3c0b5f5669d23217f11770e515234c0b51cf449122594ef18bf74142df21",
-      "size": 1095
+      "sha256": "4525489fb8eab08c09eec09cda92d2f698a91a428868e0dbe0cea25a85598526",
+      "size": 1624
     },
     {
       "path": "SCRIPTS/RF2/F/pageDefaults.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/F/pageDefaults.lua",
-      "sha256": "0e77e4a13d6260fd683340ad3e9c613e723d1dfa549e293ce80269f2b66a8881",
-      "size": 729
+      "sha256": "3aab01e5e9ec04c4f00a5a49a499a4ed4f5f0745aef62691d4a2ed8c2d39ddfc",
+      "size": 923
     },
     {
       "path": "SCRIPTS/RF2/F/pilotConfigReset.lua",
@@ -208,6 +220,18 @@
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/F/setBit.lua",
       "sha256": "a155f042588591828f9e3a2aa728724151e62936a4290ab93a09f5ac71cb6faf",
       "size": 288
+    },
+    {
+      "path": "SCRIPTS/RF2/F/setupPage.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/F/setupPage.lua",
+      "sha256": "d8bd5510e99c88b5d9400a3cedcaba3c7fb259c584d09359b04c033e801a175a",
+      "size": 8858
+    },
+    {
+      "path": "SCRIPTS/RF2/F/setupSafety.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/F/setupSafety.lua",
+      "sha256": "8d23ebf3018dfa7f24262c5f4cf111795557197d2a93581e41dd4e8608dc08ab",
+      "size": 6556
     },
     {
       "path": "SCRIPTS/RF2/F/uiThemes.lua",
@@ -986,8 +1010,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/Hangar/catalog.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/Hangar/catalog.lua",
-      "sha256": "3e4cc4eb761ca6388a688996f903ba3f48f0d85612f3b89067e71c0e7df264a7",
-      "size": 1550
+      "sha256": "15678708c7fd073dc6f095bca8c2bdd5189e220d43a2b1841b57d19a582ba455",
+      "size": 2150
     },
     {
       "path": "SCRIPTS/RF2/LVGL/Hangar/controller_decay.lua",
@@ -1154,8 +1178,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/Hangar/settings_favorites.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/Hangar/settings_favorites.lua",
-      "sha256": "e11d3dc2419ff4f7cf4485c354a9d9df02395d79c577998092fc90b2673293e7",
-      "size": 7056
+      "sha256": "bc7ee0d52579856535fca3dea723286777ceb7cc119dcda9411ccc1a95cf341c",
+      "size": 7057
     },
     {
       "path": "SCRIPTS/RF2/LVGL/Hangar/settings_general.lua",
@@ -1226,8 +1250,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/hangarHome.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/hangarHome.lua",
-      "sha256": "a17ddf4755d1aab7651ddd9bc4483b5072a74fe6da8074eb2ea5e1e62aa103fc",
-      "size": 4381
+      "sha256": "415bf55eb7444eafae83d0f134d9e201bd9c440de16821414b1e4416294ea2fd",
+      "size": 7213
     },
     {
       "path": "SCRIPTS/RF2/LVGL/hangarPage.lua",
@@ -1244,8 +1268,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/hangarWidgets.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/hangarWidgets.lua",
-      "sha256": "1288881200913b17110e638e3d53dcd95b876cc4f45d2d3704e84bfb3eb68ec6",
-      "size": 4161
+      "sha256": "5e68a7fe3c2d1b10f388defc59e1b25790ad832de4a821422542c7e62887aa90",
+      "size": 4241
     },
     {
       "path": "SCRIPTS/RF2/LVGL/hangarWorkflow.lua",
@@ -1268,8 +1292,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/mainMenu.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/mainMenu.lua",
-      "sha256": "50bd7152cdf9b29e2732cee0451efa819c5647e1ece370ffa73180076bac70f3",
-      "size": 8029
+      "sha256": "291217ec46a708517b35bb584206a33bd19f41751b418063f1f1594f18a5d7fe",
+      "size": 8030
     },
     {
       "path": "SCRIPTS/RF2/LVGL/messageBox.lua",
@@ -1280,8 +1304,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/page.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/page.lua",
-      "sha256": "9dade982cc111bf635578a5708e24e5657ed2d065b29970063a3de3b45de1202",
-      "size": 11985
+      "sha256": "abe70174965fbbe0e1c8788ab6807e666d6afd0a9da290114a1cfcecadf77152",
+      "size": 12300
     },
     {
       "path": "SCRIPTS/RF2/LVGL/popupMenu.lua",
@@ -1334,8 +1358,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/touch.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/touch.lua",
-      "sha256": "63788202d6b893988bc6bc1af5b6fe325d4dd4aebdc260a56518ed6209c375d0",
-      "size": 13737
+      "sha256": "60a49b726f411f302001489d88e8b70733920ebef3577d05b38cf5bce322c193",
+      "size": 14412
     },
     {
       "path": "SCRIPTS/RF2/LVGL/waitMessage.lua",
@@ -1420,6 +1444,12 @@
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspAccTrim.lua",
       "sha256": "fc362dad933c1c67d8896cebc0f46eb22ee71dcb70ff196b7708add1c80d8cce",
       "size": 1071
+    },
+    {
+      "path": "SCRIPTS/RF2/MSP/mspAlignment.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspAlignment.lua",
+      "sha256": "ad597ebf12e2decb6fe59af49f26fb7d8eec6755c2a8e580ca32e57d7f4be559",
+      "size": 1949
     },
     {
       "path": "SCRIPTS/RF2/MSP/mspApiVersion.lua",
@@ -1514,8 +1544,8 @@
     {
       "path": "SCRIPTS/RF2/MSP/mspFeatureConfig.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspFeatureConfig.lua",
-      "sha256": "7e2a14106457fe956d140395a6857ec83da8a10f0d69a96e9a7c8cd949854e61",
-      "size": 551
+      "sha256": "b364cd215f50a9e47d273f81df12d9253c2df04e86c389aeee6f4eafdb90f0de",
+      "size": 1320
     },
     {
       "path": "SCRIPTS/RF2/MSP/mspFilterConfig.lua",
@@ -1532,14 +1562,14 @@
     {
       "path": "SCRIPTS/RF2/MSP/mspGovernorConfig.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspGovernorConfig.lua",
-      "sha256": "d4258bca4daebdae48f2dca6c5fa2371a79cbf3a21d10c77bf046ef75b5c1d68",
-      "size": 7777
+      "sha256": "a4b974443a464fbc90798d0519edff568ec506a71011d97127c0ae1550cb2963",
+      "size": 7911
     },
     {
       "path": "SCRIPTS/RF2/MSP/mspGovernorProfile.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspGovernorProfile.lua",
-      "sha256": "3f75404765e5bd631a4c8d19b19e157e2b4804368481d502bdcd661322f89b09",
-      "size": 4088
+      "sha256": "19e5f37d247c26fe8a407eba8ead5502d6e4006cbc33aa794b1f1c873f87a637",
+      "size": 4171
     },
     {
       "path": "SCRIPTS/RF2/MSP/mspHelper.lua",
@@ -1548,16 +1578,28 @@
       "size": 1884
     },
     {
+      "path": "SCRIPTS/RF2/MSP/mspLive.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspLive.lua",
+      "sha256": "81a08196b98ae75f4b296f03d4a64c8891e58c874efe4b83f8dd2fdc524f00b6",
+      "size": 899
+    },
+    {
       "path": "SCRIPTS/RF2/MSP/mspMixer.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspMixer.lua",
-      "sha256": "c35e4b6f7524f3763fa952f0613bbc092061f1e94d6d47afac8d2c96a15b3b82",
-      "size": 5102
+      "sha256": "2f2ae6acb54779dba308a40d229c1490b56fb0db60693d82564022609e0cf943",
+      "size": 6441
     },
     {
       "path": "SCRIPTS/RF2/MSP/mspMixerInputs.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspMixerInputs.lua",
-      "sha256": "c52b15f143c2b4633f1d776537b0d278ccde4e5c6403f35c600a8d8818114142",
-      "size": 5207
+      "sha256": "76caaf595ad52852203c10d448d6ddbc4b16c1b490b3d6d909b25f6568280c5b",
+      "size": 6994
+    },
+    {
+      "path": "SCRIPTS/RF2/MSP/mspMotorConfig.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspMotorConfig.lua",
+      "sha256": "43b46e7fba61df1267bc3e5115597174c0107a32cc9fe1077c2efbb2b6e6e88b",
+      "size": 2332
     },
     {
       "path": "SCRIPTS/RF2/MSP/mspName.lua",
@@ -1586,8 +1628,14 @@
     {
       "path": "SCRIPTS/RF2/MSP/mspQueue.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspQueue.lua",
-      "sha256": "803f40c761eccf615e012f27a181e12ac6c19f99bbb2d60899771fe6e9f06ba8",
-      "size": 22673
+      "sha256": "3161d2217a646c9d232272879d892543cf0123134112041706ab4e6fbc72fd09",
+      "size": 23022
+    },
+    {
+      "path": "SCRIPTS/RF2/MSP/mspRcConfig.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspRcConfig.lua",
+      "sha256": "0e5c326c7c626d1ccc67bf138980c9103e903806125ae726f18f41a1447908be",
+      "size": 1307
     },
     {
       "path": "SCRIPTS/RF2/MSP/mspRcTuning.lua",
@@ -1602,10 +1650,22 @@
       "size": 4930
     },
     {
+      "path": "SCRIPTS/RF2/MSP/mspRxConfig.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspRxConfig.lua",
+      "sha256": "db76cfc5aeea64966d8ea980759de401dce1fabe7cbbfadd43c94ce741b2c4a8",
+      "size": 1029
+    },
+    {
+      "path": "SCRIPTS/RF2/MSP/mspRxMap.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspRxMap.lua",
+      "sha256": "6052e5d5c902a755cab805a870cde9b190b4d1a7539bae734dc8949e1bb03781",
+      "size": 1757
+    },
+    {
       "path": "SCRIPTS/RF2/MSP/mspServos.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspServos.lua",
-      "sha256": "a791892a05d9c1355f251ab38ae7db3b0a5df9f03a6b12f07bfbc33fe4826c12",
-      "size": 4551
+      "sha256": "94588f4aceeadf5abba2420c5a35276e617ffd1c6f223b97137798d36d213e75",
+      "size": 7141
     },
     {
       "path": "SCRIPTS/RF2/MSP/mspSetProfile.lua",
@@ -1618,6 +1678,12 @@
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspSetRtc.lua",
       "sha256": "7c7658d29a752e29ee4fd43f6e3b6a7d83add2dd817d824ef480c19f80eecbda",
       "size": 668
+    },
+    {
+      "path": "SCRIPTS/RF2/MSP/mspSetupControl.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspSetupControl.lua",
+      "sha256": "353b8b031c3ade6e2ddd8cc11fff7306ec2bad52541d29ae17f786f40145bbdd",
+      "size": 1031
     },
     {
       "path": "SCRIPTS/RF2/MSP/mspSmartFuel.lua",
@@ -1640,8 +1706,8 @@
     {
       "path": "SCRIPTS/RF2/MSP/simulator.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/simulator.lua",
-      "sha256": "a3ef4b00f1c7a9f6d4309fe5576521bdc1c70d4a86b0bf2b744aedfc9a69196e",
-      "size": 3515
+      "sha256": "20e14ac3269c4383b1e3cc278c51b04cec7a18f3dddfbf51d8cc90aba8ba9556",
+      "size": 4382
     },
     {
       "path": "SCRIPTS/RF2/MSP/simulatorData.lua",
@@ -1864,6 +1930,54 @@
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/PAGES/settings.lua",
       "sha256": "701275dfa9841813722c180a94994b0cb5752a0cad36443a958c8f21b97af172",
       "size": 9940
+    },
+    {
+      "path": "SCRIPTS/RF2/PAGES/setup_check.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/PAGES/setup_check.lua",
+      "sha256": "d6fd37b4106f65a06455a4d564a875de4dfde98e0dd3200f4577897bbacaa477",
+      "size": 8272
+    },
+    {
+      "path": "SCRIPTS/RF2/PAGES/setup_governor.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/PAGES/setup_governor.lua",
+      "sha256": "1dfd8ae06926169fe314d4c889c649358ab2a670308b1f171e70f5fe129e7b22",
+      "size": 6328
+    },
+    {
+      "path": "SCRIPTS/RF2/PAGES/setup_gyro.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/PAGES/setup_gyro.lua",
+      "sha256": "69f244b6c2c822d05d11c1c4ce98e37daade45fb739840af28be10318312bc53",
+      "size": 5355
+    },
+    {
+      "path": "SCRIPTS/RF2/PAGES/setup_receiver.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/PAGES/setup_receiver.lua",
+      "sha256": "c1e47a27dae00b1390a30de3df3c9cb34b8b8b2d59fe290a8c28923396f3a8a6",
+      "size": 8077
+    },
+    {
+      "path": "SCRIPTS/RF2/PAGES/setup_servos.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/PAGES/setup_servos.lua",
+      "sha256": "6be2397b3135b3f2d6c487ae36a85ac451be6f9cfe2ae9ca9b2c1aeb7db8de7d",
+      "size": 10432
+    },
+    {
+      "path": "SCRIPTS/RF2/PAGES/setup_swash.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/PAGES/setup_swash.lua",
+      "sha256": "ff4579bfef2a0f7c801d1dbcd7d19b22119425d3cf67ecf911991db3efb3a7d6",
+      "size": 10306
+    },
+    {
+      "path": "SCRIPTS/RF2/PAGES/setup_tail.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/PAGES/setup_tail.lua",
+      "sha256": "0dda51f1b4354e44490c8866406b3f1ea55aac9b8e8d5da7ce72337285ab57b5",
+      "size": 7743
+    },
+    {
+      "path": "SCRIPTS/RF2/PAGES/setup_type.lua",
+      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/PAGES/setup_type.lua",
+      "sha256": "604eb7256ff1be23a799b43e6abd7eb79c96edefd138e9fcc9529fec41a163a1",
+      "size": 2610
     },
     {
       "path": "SCRIPTS/RF2/PAGES/smartfuel.lua",
@@ -2246,8 +2360,8 @@
     {
       "path": "SCRIPTS/RF2/pages.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/pages.lua",
-      "sha256": "b24b72418ea1d89740e71973209859cdfc6b88a021924be7da0cd7ce70cc40a7",
-      "size": 2216
+      "sha256": "d4e9e52a289b68599b096ad09210db89c8887fa873161cc338f194ab1caba0be",
+      "size": 2674
     },
     {
       "path": "SCRIPTS/RF2/protocols.lua",
@@ -2264,8 +2378,8 @@
     {
       "path": "SCRIPTS/RF2/rf2.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/rf2.lua",
-      "sha256": "21a720355327aeaa5ddd23a75aba791b83d1bbf0deac8ad6bdc0f31d2d5a3e4c",
-      "size": 6123
+      "sha256": "ed9101a8a9e1ded906aec6ff438abbe7ff53424e2dc6406ca8e15bd04230004b",
+      "size": 6338
     },
     {
       "path": "SCRIPTS/RF2/rf2.png",
@@ -2300,20 +2414,20 @@
     {
       "path": "SCRIPTS/RF2/ui_init.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/ui_init.lua",
-      "sha256": "929b6726294b9e50685f91ce336467f2f2fa55eac4e16f1a8b7fc5842e1e8788",
-      "size": 1900
+      "sha256": "84c12fc94384b5342a5fc9649f1aa3d6e0486510591f434e4bbf77e92b313ca8",
+      "size": 2429
     },
     {
       "path": "SCRIPTS/RF2/ui_lcd.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/ui_lcd.lua",
-      "sha256": "29716c442f57026014b7856e15f005f8dbf3c80074b4ab4b18292a202a432db1",
-      "size": 10703
+      "sha256": "27707a82bb26bddbea4e506c50f25ab00280dbfd053b0d69d73e8ca853f53ed5",
+      "size": 11099
     },
     {
       "path": "SCRIPTS/RF2/ui_lvgl_framework.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/ui_lvgl_framework.lua",
-      "sha256": "ca68db1598bf2eb1fdfbb1952aa761e6cec20db3635a14d1f1fa692374483871",
-      "size": 35707
+      "sha256": "0c843325c2011ac57ea1573856b9fb4201508501a7785458aae91a52908446e1",
+      "size": 41042
     },
     {
       "path": "SCRIPTS/RF2/ui_lvgl_runner.lua",
@@ -2672,8 +2786,8 @@
   ],
   "firmware": {
     "archive": "EdgeTXKSE/Firmware/TX16S-MK3-MAX-2.12.1-KS.uf2",
-    "sha256": "d52128e5da129f89cbe3071bcbcad9a543841f4ea2cb857c7650a5a61e2fe0c7",
-    "size": 5373952
+    "sha256": "df8fa73f361931d24b6b48cbb57393ff9de3490611f5baee1f5a9ce11590e8c2",
+    "size": 5546496
   },
   "settings": {
     "path": "SCRIPTS/RF2/settings.lua",
