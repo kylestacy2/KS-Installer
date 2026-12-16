@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "id": "v1.0.3-dev",
-  "label": "KSE Touch 1.0.3-dev \u00b7 16 December 2026",
+  "id": "v1.0.4-dev",
+  "label": "KSE Touch 1.0.4-dev \u00b7 16 December 2026",
   "board": "tx16smk3",
-  "commit": "6db6a80a64e9d9f33c49802f5cd26aaf3e9b8895",
-  "releaseURL": "https://github.com/kylestacy2/KSE-Touch/releases/tag/v1.0.3-dev",
+  "commit": "d6b6e7209f55cc78340132d3cda04a8eb81a2b1e",
+  "releaseURL": "https://github.com/kylestacy2/KSE-Touch/releases/tag/v1.0.4-dev",
   "zip": {
     "name": "EdgeTXKSE.zip",
-    "sha256": "11c5089b67153953572998e6d1546b1a34764ba79935d02a87b448a151b5e719",
-    "size": 96773298
+    "sha256": "e0d835f1078a86e6eae7dc16c2cc085b14b9e91d09518678a5e81f6c07d4e0d6",
+    "size": 96774725
   },
   "files": [
     {
@@ -1250,8 +1250,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/hangarEditor.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/hangarEditor.lua",
-      "sha256": "d1e6a9c839dad47afe30adac3f62424db2a7bd4482227d73426290226062e221",
-      "size": 12148
+      "sha256": "975ab05c4e942880c7899471aae537f7c43af5172a4186932ed55e77f18474b4",
+      "size": 11814
     },
     {
       "path": "SCRIPTS/RF2/LVGL/hangarHome.lua",
@@ -2432,8 +2432,8 @@
     {
       "path": "SCRIPTS/RF2/ui_lvgl_framework.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/ui_lvgl_framework.lua",
-      "sha256": "f361b33a6e61d2088d0ac69a3cc97bde6aead4d7fcb4ea71ca993a9a538e97a8",
-      "size": 42601
+      "sha256": "f1c699ac9cc1b62ed075b24d55f09a4ff7171cbb295c5457e7d2e822b0271c98",
+      "size": 42536
     },
     {
       "path": "SCRIPTS/RF2/ui_lvgl_runner.lua",
@@ -2774,20 +2774,20 @@
     {
       "path": "WIDGETS/KSETouch/layoutEditor.lua",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/layoutEditor.lua",
-      "sha256": "467765d5cc90f73d7f863cf761364a6ae452c966eed0865ba7ed95e41bda98d0",
-      "size": 52410
+      "sha256": "208b9636105e86fe54cc77a5e4ba0ec65fbb6b8c7747ab0b4f0cc9c9d0417386",
+      "size": 52515
     },
     {
       "path": "WIDGETS/KSETouch/main.lua",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/main.lua",
-      "sha256": "9a912edfd3eef490112a739c2ce85788b78bf079d8965f776c35b7752b986ba8",
-      "size": 430594
+      "sha256": "dc7f8fde9bd1115b06e9330f722321afedef46cce7b332b969646cbcce97a0a8",
+      "size": 427990
     },
     {
       "path": "WIDGETS/KSETouch/styles.lua",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/styles.lua",
-      "sha256": "cb7e3006ab11f59235b5e844c05353102b2e48a649dff59287fef4dc2df052b1",
-      "size": 26960
+      "sha256": "9f54267b7ffc0384976eb4bed77d2c1f53bea923514dde2886cbab0f7cb3c16c",
+      "size": 27150
     },
     {
       "path": "WIDGETS/KSETouch/telemetryTiles.lua",
@@ -2810,8 +2810,8 @@
   ],
   "firmware": {
     "archive": "EdgeTXKSE/Firmware/TX16S-MK3-MAX-2.12.1-KS.uf2",
-    "sha256": "709d1a5f1f0f2fbea3cde82ad03835211f1ecfd25450962e214cb2481045f0fa",
-    "size": 5819904
+    "sha256": "6789156e34d6379504ef52d44b01bdacc0c9f4bcd1bc89f328f374df4aaaa985",
+    "size": 5816832
   },
   "settings": {
     "path": "SCRIPTS/RF2/settings.lua",
