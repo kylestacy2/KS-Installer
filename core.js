@@ -93,14 +93,14 @@ export async function identify(sd,boot){
   const firmware=await boot.read('CURRENT.UF2');parseUF2(firmware);
   return {board:'tx16smk3',radioHash:await sha256(radio),firmwareHash:await sha256(firmware),firmware,info:encode(info),names};
 }
-// Preview hashes every possible install/removal target and important settings.
-// Untouched media/logs get size/path checks only. Their content baseline is
-// established during backup, never inferred from timestamps or file sizes.
+// Fingerprint the same files at preview and immediately before writing.
+// Untouched bulk media/logs only need their paths and sizes until backup.
+const checkpointFile=(key,targets)=>!/^(?:images|sounds|logs)\//.test(key)||targets.has(key);
 export async function previewInventory(fs,manifest,{names,progress=()=>{},cancel=()=>false}={}){
   names=names||await fs.list();pathIndex(names);const result={},targets=new Set([...manifest.files.map(f=>pathKey(f.path)),pathKey(manifest.settings.path)]);let total=0;
   for(let i=0;i<names.length;i++){
     check(!cancel(),'Cancelled before completing the preview.');const path=safePath(names[i]);
-    const key=pathKey(path),hash=targets.has(key)||(key.endsWith('.luac')&&targets.has(key.slice(0,-1)))||ownProgram(path)||legacy(path)||/^(?:RADIO\/|MODELS\/|SCRIPTS\/RF2\/(?:PREFS\/|settings[^/]*\.(?:lua|luac)$))/i.test(path);
+    const key=pathKey(path),hash=checkpointFile(key,targets)||(key.endsWith('.luac')&&targets.has(key.slice(0,-1)));
     if(hash){const bytes=await fs.read(path);result[path]={sha256:await sha256(bytes),size:bytes.length};}
     else result[path]={size:(await fs.stat(path)).size};
     const size=result[path].size;
@@ -167,12 +167,16 @@ export class Installer {
   #unbackedJournal=null;
   #originalFirmware=null;
   #artwork=[];
+  #releasePaths;
   get backupSkipped(){return !!this.journal&&this.journal===this.#unbackedJournal;}
   constructor({manifest,files,sd,boot,backup,artwork=[],progress=()=>{},cancel=()=>false,status=()=>{}}){
     Object.assign(this,{manifest,files,sd,boot,backup,progress,cancel,status});this.busy=false;this.journal=null;
     this.#artwork=structuredClone(validateArtwork(artwork));
     // Gallery bytes never replace a different file pinned in the release.
     for(const item of this.#artwork){const pinned=manifest.files.find(f=>pathKey(f.path)===pathKey(item.path));check(!pinned||pinned.sha256===item.sha256,'Artwork conflicts with a release file.');}
+    this.#releasePaths=new Map(this.installManifest.files.map(file=>[pathKey(file.path),file]));
+    const settingsKey=pathKey(this.manifest.settings.path);
+    if(!this.#releasePaths.has(settingsKey))this.#releasePaths.set(settingsKey,this.manifest.settings);
   }
   get artwork(){return structuredClone(this.#artwork);}
   get installManifest(){
@@ -187,15 +191,17 @@ export class Installer {
     await writeVerified(this.backup,JOURNAL,encode(JSON.stringify(this.journal,null,2)));
   }
   async originalFirmware(){return this.backupSkipped?this.#originalFirmware:await this.backup.read('CURRENT.UF2');}
-  checkpointIncludes(path){
+  checkpointIncludes(path,operations){
     const key=pathKey(path);
-    return !/^(?:IMAGES|SOUNDS|LOGS)\//i.test(path)||this.installManifest.files.some(f=>pathKey(f.path)===key)||key===pathKey(this.manifest.settings.path)||(this.journal?.operations||[]).some(o=>pathKey(o.path)===key);
+    if(checkpointFile(key,this.#releasePaths))return true;
+    return operations?operations.has(key):(this.journal?.operations||[]).some(o=>pathKey(o.path)===key);
   }
   async checkpoint(expected){
     // Pre-write checkpoints retain complete path-set checks. Untouched bulk
     // media/log contents are backed up but not compared again; nothing there is written
     // unless it is an explicit, checksummed release/operation target.
-    return verifyInventory(this.sd,expected,this.progress,p=>this.checkpointIncludes(p));
+    const operations=new Set((this.journal?.operations||[]).map(op=>pathKey(op.path)));
+    return verifyInventory(this.sd,expected,this.progress,p=>this.checkpointIncludes(p,operations));
   }
   async scan(){return this.lock(async()=>{
     this.preview=this.before=this.plan=this.identity=this.journal=null;
@@ -216,23 +222,11 @@ export class Installer {
     check(confirmed===true,'Confirm that you want to continue without a backup.');
     check(this.preview&&this.identity&&this.plan,'Scan the radio first.');
     check(!this.journal||this.journal.phase==='backup-incomplete','An installation is already prepared.');
-    const identity=await identify(this.sd,this.boot);
-    check(identity.radioHash===this.identity.radioHash&&identity.firmwareHash===this.identity.firmwareHash,'The selected radio changed. Scan again.');
-    const before=structuredClone(this.preview),names=Object.keys(before);
-    checkFileList(identity.names,names);
-    // Complete the program/settings fingerprints without copying any SD files.
-    // Untouched bulk media is left alone, as at the normal pre-write checkpoints.
-    for(let i=0;i<names.length;i++){
-      check(!this.cancel(),'Preparation cancelled. Radio unchanged.');const p=names[i];
-      if(this.checkpointIncludes(p)&&!before[p].sha256){
-        const bytes=await this.sd.read(p);check(bytes.length===before[p].size,'File changed since preview: '+p);
-        before[p].sha256=await sha256(bytes);
-      }
-      this.progress(i+1,names.length,p);
-    }
-    await this.checkpoint(before);
+    // Confirmation only records the user's choice in this tab. The scan
+    // captured the original firmware and hashes. install() checks the live
+    // drives against that snapshot before it opens a writer.
+    const identity=this.identity,before=structuredClone(this.preview);
     check(JSON.stringify(this.makePlan(before).operations)===JSON.stringify(this.plan),'The install plan changed. Scan again before installing.');
-    check(await sha256(await this.boot.read('CURRENT.UF2'))===identity.firmwareHash,'Firmware changed during preparation.');
     check(!this.cancel(),'Preparation cancelled. Radio unchanged.');
     this.before=before;
     this.journal=this.#unbackedJournal={schema:1,release:this.manifest.id,artwork:this.artwork,created:new Date().toISOString(),board:identity.board,radioHash:identity.radioHash,firmwareHash:identity.firmwareHash,before,operations:structuredClone(this.plan),touched:[],phase:'backup-skipped',backupSkipped:true,firmwareWritten:false};
@@ -284,8 +278,7 @@ export class Installer {
     }catch(error){this.journal.phase='backup-incomplete';throw error;}return this.journal;
   });}
   releaseFile(path){
-    const key=pathKey(path);
-    return this.installManifest.files.find(f=>pathKey(f.path)===key)||(key===pathKey(this.manifest.settings.path)?this.manifest.settings:null);
+    return this.#releasePaths.get(pathKey(path))||null;
   }
   allowed(op){
     const supplied=this.releaseFile(op.path);
@@ -302,7 +295,7 @@ export class Installer {
     check(new Set(j.touched).size===j.touched.length&&j.touched.every(p=>paths.has(p)),'Invalid recovery list');
     check(await sha256(await this.originalFirmware())===j.firmwareHash,this.backupSkipped?'Original firmware reference is unavailable':'Firmware backup is damaged');
     const radio=await this.sd.read('RADIO/radio.yml');
-    if(compareRadioSettings)check(await sha256(radio)===j.radioHash,'This SD card does not match the backup.');
+    if(compareRadioSettings)check(await sha256(radio)===j.radioHash,this.backupSkipped?'This SD card does not match the preview.':'This SD card does not match the backup.');
     else check(/^board:\s*["']?tx16smk3["']?\s*$/im.test(utf8.decode(radio)),'Select the root of an existing MK3 radio SD card.');
     const info=utf8.decode(await this.boot.read('INFO_UF2.TXT'));check(/^Board-ID:\s*tx16smk3\s*$/im.test(info),'Wrong bootloader drive');
   }
@@ -310,11 +303,13 @@ export class Installer {
     check(this.journal?.phase==='backup-verified'||(this.backupSkipped&&this.journal.phase==='backup-skipped'),'Complete a verified backup or confirm skipping it first.');await this.validateJournal();
     if(!this.backupSkipped)await verifyBackupZip(this.backup,this.journal.archive,{progress:this.progress,cancel:this.cancel});
     await this.checkpoint(this.journal.before);
-    check(await sha256(await this.boot.read('CURRENT.UF2'))===this.journal.firmwareHash,'Firmware changed since backup.');
+    check(await sha256(await this.boot.read('CURRENT.UF2'))===this.journal.firmwareHash,this.backupSkipped?'Firmware changed since preview.':'Firmware changed since backup.');
     for(const op of this.journal.operations){
       if(op.before&&!this.backupSkipped)check(await sha256(await this.backup.read('SD/'+op.path))===op.before,'Backup is damaged: '+op.path);
       if(op.after){const source=this.releaseFile(op.path)?.path;check(this.files.has(source)&&await sha256(this.files.get(source))===op.after,'Package changed: '+op.path);}
     }
+    check(!this.cancel(),'Installation cancelled before writing.');
+    this.status('Installing and verifying SD files…','Firmware will copy automatically after the SD files pass verification. Keep the radio connected.');
     this.journal.phase='installing';await this.record();
     try{
       for(let i=0;i<this.journal.operations.length;i++){
@@ -341,11 +336,26 @@ export class Installer {
     check(!this.journal?.firmwareAttempt&&!FIRMWARE_PHASES.includes(this.journal?.phase)&&!this.journal?.firmwareWritten,'Firmware copying has been attempted. '+restartRadio+' Verify first; use the full backup instructions to restore firmware and SD files together.');
     await this.validateJournal();const ops=new Map(this.journal.operations.map(o=>[o.path,o]));
     check(await sha256(await this.boot.read('CURRENT.UF2'))===this.journal.firmwareHash,'Firmware has changed. Restore firmware and SD files together using the full backup instructions.');
-    // Validate all recovery bytes before the first restore write.
-    for(const path of this.journal.touched){const op=ops.get(path);if(op.before)check(await sha256(await this.backup.read('SD/'+path))===op.before,'Backup is damaged: '+path);}
+    // A completed journal must never take ownership of a later user edit.
+    if(this.journal.phase==='restored')return this.journal;
+    const currentHash=async path=>await this.sd.exists(path)?sha256(await this.sd.read(path)):null;
+    const pending=[];
+    // Validate *every* target and backup before touching any SD content.
+    for(const path of this.journal.touched){
+      const op=ops.get(path);
+      if(op.before)check(await sha256(await this.backup.read('SD/'+path))===op.before,'Backup is damaged: '+path);
+      const current=await currentHash(path);
+      if(current===op.before)continue;
+      check(current===op.after,'Restore conflict. Preserve and review the changed file before retrying: '+path);
+      pending.push(op);
+    }
     this.journal.phase='restoring';await this.record();
-    for(const path of [...this.journal.touched].reverse()){
-      const op=ops.get(path);if(op.before)await writeVerified(this.sd,path,await this.backup.read('SD/'+path));else if(await this.sd.exists(path))await this.sd.remove(path);
+    for(const op of pending.reverse()){
+      const path=op.path;
+      const original=op.before?await this.backup.read('SD/'+path):null;
+      if(original)check(await sha256(original)===op.before,'Backup is damaged: '+path);
+      check(await currentHash(path)===op.after,'Restore conflict. File changed during recovery: '+path);
+      if(original)await writeVerified(this.sd,path,original);else await this.sd.remove(path);
     }
     await verifyInventory(this.sd,this.journal.before,this.progress);this.journal.phase='restored';await this.record();return this.journal;
   }

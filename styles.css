@@ -68,3 +68,5 @@ dialog{color:var(--text);background:var(--panel);border:1px solid var(--border);
 
 /* Release step: the private release ZIP is the only way to load KSE Touch. */
 .release-actions{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+
+#step-radio-body .drive-grid{margin-bottom:18px}

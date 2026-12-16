@@ -11,6 +11,7 @@ let artworkCatalog=null,artwork=[],artworkFiles=new Map(),artworkIds=new Set(),a
 const sdPhases=['sd-verified','verified',...FIRMWARE_PHASES];
 const stepKeys=['release','radio','backup','sd','verify'];
 const stepDone=new Map();let revealStep=null,completionShown=false;
+const initialInstallHint=$('sd-result').textContent;
 const PICKER_CANCELLED=Symbol('picker-cancelled');
 const radioRestartInstructions='Wait for Writing complete. Eject the radio drives on your computer, then unplug USB. Turn the radio off, enter bootloader mode again with USB unplugged, and reconnect USB. Reselect both drives, then confirm the restart in step 05. Keep this installer tab open.';
 function resetSteps(){stepDone.clear();for(const key of stepKeys)$('step-'+key).open=true;}
@@ -21,9 +22,9 @@ function showStep(key){
 }
 function drawSteps(){
   if(busy)return; // Never hide controls or move focus during a file operation.
-  const connected=!!sd&&!!boot&&$('one-radio').checked;
+  const connected=!!sd&&!!boot;
   const skipped=!!engine?.backupSkipped;
-  const done={release:!!files,radio:scanned&&$('one-radio').checked&&(connected||sdReady),backup:backupReady||skipped,
+  const done={release:!!files,radio:scanned&&(connected||sdReady),backup:backupReady||skipped,
     sd:complete||engine?.journal?.phase==='firmware-copied',verify:complete};
   const summaries={
     release:demo?'Demo release verified':release?.label+' · Files verified',
@@ -54,6 +55,11 @@ function drawSteps(){
   }
 }
 const firmwareAttempted=()=>!!engine?.journal?.firmwareAttempt||FIRMWARE_PHASES.includes(engine?.journal?.phase);
+const skipPrepared=()=>engine?.backupSkipped&&engine.journal.phase==='backup-skipped';
+function clearPreview(){
+  engine=null;scanned=backupReady=sdReady=complete=resumeReady=recoveryReady=false;
+  $('plan').hidden=true;$('sd-result').textContent=initialInstallHint;
+}
 function reconnectRequired(){
   if(demo)demoDrives={sd,boot};
   sd=boot=null;$('reconnected').checked=false;
@@ -63,7 +69,7 @@ function journalState(){
   const phase=engine?.journal?.phase;
   backupReady=!engine?.backupSkipped&&['backup-verified',...sdPhases].includes(phase);
   sdReady=sdPhases.includes(phase);resumeReady=sdReady;
-  recoveryReady=!!engine?.journal&&!engine.backupSkipped;
+  recoveryReady=!!engine?.journal&&!engine.backupSkipped&&phase!=='restored';
 }
 const supported=()=>isSecureContext&&'showDirectoryPicker'in window&&'DecompressionStream'in window&&!!crypto.subtle;
 function log(text,error=false,fileListDiff){const at=new Date().toLocaleTimeString();activity.push({at,text,error,...(fileListDiff?{fileListDiff}: {})});const p=document.createElement('p');p.textContent=at+'  '+text;if(error)p.className='error';$('log').append(p);$('log').scrollTop=$('log').scrollHeight;}
@@ -72,11 +78,9 @@ function stage(title,detail){$('stage-title').textContent=title;$('stage-detail'
 function progress(n,total){$('progress').value=total?Math.round(n/total*100):0;}
 function draw(){
   const active=busy,ready=!!files,canUse=demo||supported();
-  const skipped=!!engine?.backupSkipped,prepared=backupReady||(skipped&&engine.journal.phase==='backup-skipped');
+  const skipped=!!engine?.backupSkipped,prepared=backupReady||skipPrepared();
   $('choose-zip').disabled=active||demo||!release||!canUse;
-  const pending=firmwareAttempted(),connected=sd&&boot&&$('one-radio').checked;
-  $('radio-title').textContent='Connect your radio';
-  $('radio-instructions').textContent='Start in bootloader mode, then select both radio drives. After copying firmware, reselect the drives directly in step 05.';
+  const pending=firmwareAttempted(),connected=sd&&boot;
   for(const [id,enabled]of Object.entries({
     'choose-sd':ready&&canUse,'choose-boot':ready&&canUse,
     'reselect-sd':ready&&canUse&&(sdReady||resumeReady),'reselect-boot':ready&&canUse&&(sdReady||resumeReady),
@@ -91,7 +95,7 @@ function draw(){
     'demo':!engine?.journal||demo||complete,'reset':true,'report':activity.length>0
   }))$(id).disabled=active||!enabled;
   $('choose-zip').disabled||=!!engine?.journal&&!complete;
-  $('one-radio').disabled=active;$('reconnected').disabled=active||!sd||!boot;
+  $('reconnected').disabled=active||!sd||!boot;
   $('cancel').hidden=!active||engine?.journal?.phase==='firmware-copying';$('cancel').disabled=cancel;$('cancel').textContent=skipped?'Cancel':'Cancel safely';
   $('reconnect-step').hidden=!(sdReady||resumeReady);
   $('demo-reconnect').hidden=!demo||!pending||!!sd||!!boot;
@@ -150,8 +154,8 @@ function changeArtwork(ids){
   if(busy||engine?.journal)return;
   try{
     const chosen=selectArtwork(release,artworkCatalog.filter(item=>ids.has(item.id)));
-    artwork=chosen;artworkIds=ids;artworkFiles=new Map();engine=null;scanned=backupReady=sdReady=complete=resumeReady=recoveryReady=false;
-    $('plan').hidden=true;stage('Artwork selection updated.','Check the radio again before preparing your backup. Selected images copy with the SD files.');draw();
+    artwork=chosen;artworkIds=ids;artworkFiles=new Map();clearPreview();
+    stage('Artwork selection updated.','Check the radio again before preparing your backup. Selected images copy with the SD files.');draw();
   }catch(error){message(error.message);draw();}
 }
 function filterArtwork(){
@@ -193,7 +197,14 @@ async function action(title,fn,step,onPickerCancel){
   if(busy)return;const started=performance.now();busy=true;cancel=false;$('message').hidden=true;progress(0,1);stage(title,'Keep this tab open and the USB cable connected.');draw();log(title);
   let pickerCancelled=false;
   try{pickerCancelled=(await fn())===PICKER_CANCELLED;if(!pickerCancelled)progress(1,1);}catch(e){
-    const text=e.name==='AbortError'?'Selection cancelled.':e.message;log(text,true,e.fileListDiff);message(text);stage(firmwareAttempted()?'Firmware verification needed.':'Stopped.',text);
+    let text=e.name==='AbortError'?'Selection cancelled.':e.message;
+    // Only a failed preflight may discard an unbacked session. Preserve
+    // recovery state after any write or firmware attempt.
+    if(step==='sd'&&skipPrepared()){
+      clearPreview();step='radio';
+      text+=' No files were written. Check the radio and preview changes again.';
+    }
+    log(text,true,e.fileListDiff);message(text);stage(firmwareAttempted()?'Firmware verification needed.':'Stopped.',text);
     journalState();
     if(engine?.journal?.phase==='restored'){scanned=false;resumeReady=false;stage('Previous SD files restored.', 'The firmware was not written. Start a fresh scan and choose an empty backup folder to try again.');}
     if(engine?.journal?.phase==='recovery-required')stage('Reconnect to recover.',text);
@@ -208,9 +219,8 @@ function download(bytes,name,type='application/octet-stream'){
 }
 const canLoadRelease=()=>!busy&&!demo&&supported()&&(!engine?.journal||complete);
 function clearLoadedRelease(){
-  files=null;engine=null;resetArtwork();sd=boot=backup=null;
-  scanned=backupReady=sdReady=complete=resumeReady=recoveryReady=false;
-  $('one-radio').checked=$('reconnected').checked=false;$('plan').hidden=true;resetSteps();
+  files=null;clearPreview();resetArtwork();sd=boot=backup=null;
+  $('reconnected').checked=false;resetSteps();
 }
 function showRelease(){
   $('release-label').textContent=release.label;
@@ -256,7 +266,7 @@ function chooseFolder(kind,step,buttonId){
       backup=fs;backupReady=sdReady=resumeReady=recoveryReady=false;if(engine)engine.journal=null;
       if(await fs.exists(JOURNAL)){const j=JSON.parse(utf8.decode(await fs.read(JOURNAL)));if(j.schema!==1||j.release!==release.id)throw Error('This backup belongs to another release.');await restoreArtworkSelection(j);getEngine().journal=j;journalState();scanned=true;complete=false;$('reconnected').checked=false;}
     }
-    if(kind!=='backup'&&!engine?.journal)scanned=false;
+    if(kind!=='backup'&&(!engine?.journal||skipPrepared()))clearPreview();
     stage('Folder selected.',sdReady?(firmwareAttempted()?'Select both drives here in step 05, confirm the radio restart, then verify.':'Continue the update in step 04 to copy the firmware after its preflight checks.'):'Check the radio, or continue a verification/recovery using the same radio and backup.');log('Selected '+kind+': '+fs.name);
     if(sdReady)revealStep=firmwareAttempted()||engine?.journal?.phase==='verified'?'verify':'sd';
   },step,()=>{
@@ -267,7 +277,7 @@ function chooseFolder(kind,step,buttonId){
 }
 for(const kind of ['sd','boot','backup'])$('choose-'+kind).onclick=()=>chooseFolder(kind,kind==='backup'?'backup':'radio','choose-'+kind);
 for(const kind of ['sd','boot'])$('reselect-'+kind).onclick=()=>chooseFolder(kind,'verify','reselect-'+kind);
-$('one-radio').onchange=draw;$('reconnected').onchange=()=>{if($('reconnected').checked)revealStep='verify';draw();};
+$('reconnected').onchange=()=>{if($('reconnected').checked)revealStep='verify';draw();};
 $('scan').onclick=()=>action('Checking the radio…',async()=>{
   if(!demo&&!(await boot.exists('INFO_UF2.TXT')))throw Error('Select the root of EDGETX_UF2.');
   if(artwork.length){stage('Downloading and checking selected images…','All selected images are checked before any radio files are changed.');artworkFiles=await loadArtwork(artwork,{cancel:()=>cancel,progress});log(artwork.length+' selected artwork files downloaded and checksummed.');}
@@ -291,7 +301,7 @@ $('confirm-skip-backup').onclick=()=>{
   $('skip-backup-dialog').close();
   return action('Preparing installation without a backup…',async()=>{
     await getEngine().skipBackup({confirmed:true});backupReady=false;recoveryReady=false;
-    stage('Backup skipped.','No recovery backup will be saved. Keep this tab open through installation, the radio restart and final verification.');
+    stage('Backup skipped.','Install update will recheck the selected drives before writing. Keep this tab open through the radio restart and final verification.');
     $('sd-result').textContent='Ready to install without a backup. Previous files cannot be restored if installation fails.';
     log('User confirmed skipping the backup. No backup folder or ZIP created; automatic rollback is unavailable.');
   },'backup');
@@ -301,7 +311,7 @@ $('install').onclick=()=>action('Installing the update…',async()=>{
   const installer=getEngine();
   try{
     if(!sdReady){
-      stage('Installing and verifying SD files…','Firmware will copy automatically after the SD files pass verification. Keep the radio connected.');
+      stage('Checking the selected drives…','Checking the SD file list, programs, settings and current firmware before writing.');
       await installer.install();sdReady=true;
       $('sd-result').textContent='SD files verified. Checking the radio before automatically copying firmware.';
       log('SD programs, selected artwork and preserved settings verified. Continuing automatically to the firmware copy.');
@@ -345,7 +355,7 @@ $('restore').onclick=()=>{
 };
 $('report').onclick=()=>download(encode(JSON.stringify({schema:1,prototype:true,demo,release:release?.id,backupSkipped:!!engine?.backupSkipped,activities:activity,phase:engine?.journal?.phase||'not-started',verification:engine?.journal?.verification||null},null,2)),'KSE-install-report.json','application/json');
 $('demo').onclick=()=>action('Connecting a demo radio…',async()=>{
-  const d=await makeDemo();({manifest:release,files,sd,boot,backup}=d);engine=null;resetArtwork();scanned=backupReady=sdReady=complete=resumeReady=recoveryReady=false;demo=true;demoDrives=null;$('reconnected').checked=false;$('demo-banner').hidden=false;$('plan').hidden=true;$('one-radio').checked=true;resetSteps();
+  const d=await makeDemo();({manifest:release,files,sd,boot,backup}=d);clearPreview();resetArtwork();demo=true;demoDrives=null;$('reconnected').checked=false;$('demo-banner').hidden=false;resetSteps();
   $('release-label').textContent='Demo release · no hardware writes';$('release-link').hidden=true;
   stage('Try the installation workflow.','Click Check radio & preview changes. The demo includes existing settings, a saved layout and personal files.');log('Demo uses the same backup, SD install, UF2 copy and verification steps with memory drives only.');
 },'release');

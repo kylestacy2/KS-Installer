@@ -44,14 +44,14 @@ async function setup(label,existing=null,art=null){
  };
  nodes.zip.files=[blob];await nodes.zip.onchange();assert.equal(nodes['release-status'].textContent,'Verified');
  const pick=async(kind,result=handle(f[kind]),step5=false)=>{responses.push(result);await click((step5?'reselect-':'choose-')+kind);};
- const prepared=async()=>{await pick('sd');await pick('boot');nodes['one-radio'].checked=true;nodes['one-radio'].onchange();await click('scan');await pick('backup');await click('backup');await click('install');};
+ const prepared=async()=>{await pick('sd');await pick('boot');await click('scan');await pick('backup');await click('backup');await click('install');};
  const confirm=()=>{nodes.reconnected.checked=true;nodes.reconnected.onchange();};
  const state=()=>({title:nodes['stage-title'].textContent,detail:nodes['stage-detail'].textContent,progress:nodes.progress.value,sd:nodes['sd-name'].textContent,boot:nodes['boot-name'].textContent,backup:nodes['backup-name'].textContent,confirmed:nodes.reconnected.checked,verifyDisabled:nodes.verify.disabled,sdWrites:f.sd.writes.length,bootWrites:f.boot.writes.length,backupWrites:f.backup.writes.length,journal:f.backup.files.get('installation.json')?.slice()});
  return {...f,nodes,click,pick,prepared,confirm,state,responses,requests,downloads};
 }
 
 for(const kind of ['sd','boot','backup'])test('initial '+kind+' picker cancellation preserves progress and supports immediate retry',async()=>{
- const f=await setup('initial-'+kind);if(kind==='backup'){await f.pick('sd');await f.pick('boot');f.nodes['one-radio'].checked=true;f.nodes['one-radio'].onchange();}
+ const f=await setup('initial-'+kind);if(kind==='backup'){await f.pick('sd');await f.pick('boot');}
  const before=f.state();await f.pick(kind,abort());assert.deepEqual(f.state(),before);assert.equal(f.nodes.message.hidden,true);assert.equal(document.activeElement,f.nodes['choose-'+kind]);
  await f.pick(kind);assert.equal(f.nodes[kind==='backup'?'backup-name':kind==='boot'?'boot-name':'sd-name'].textContent,kind==='backup'?'Backup folder: '+f.backup.name:f[kind].name);
 });
@@ -114,7 +114,7 @@ test('a saved SD-verified journal resumes the combined update without reinstalli
  try{await f.prepared();}finally{Installer.prototype.copyFirmware=copy;}
  assert.equal(f.boot.writes.length,0);const writes=f.sd.writes.length;
  const next=await setup('resumed-sd-only',f);
- await next.pick('sd');await next.pick('boot');next.nodes['one-radio'].checked=true;next.nodes['one-radio'].onchange();await next.pick('backup');
+ await next.pick('sd');await next.pick('boot');await next.pick('backup');
  assert.equal(next.nodes.install.textContent,'Continue update');assert.equal(next.nodes.install.disabled,false);
  assert.equal(document.activeElement,next.nodes['step-sd-heading']);
  await next.click('install');assert.equal(next.sd.writes.length,writes);assert.deepEqual(next.boot.writes,['KSE.UF2']);
@@ -125,13 +125,13 @@ test('a saved SD-verified journal resumes the combined update without reinstalli
 for(const phase of ['backup-verified','sd-verified','firmware-copied'])test('saved artwork resumes from '+phase+' with trusted catalog checks and correct download behavior',async()=>{
  const art=await collection(),f=await setup('art-save-'+phase,null,art);await f.click('choose-artwork');
  const checkbox=f.nodes['artwork-grid'].children[1].children[0];checkbox.checked=true;checkbox.onchange();
- await f.pick('sd');await f.pick('boot');f.nodes['one-radio'].checked=true;f.nodes['one-radio'].onchange();await f.click('scan');await f.pick('backup');await f.click('backup');
+ await f.pick('sd');await f.pick('boot');await f.click('scan');await f.pick('backup');await f.click('backup');
  if(phase==='sd-verified'){
   const copy=Installer.prototype.copyFirmware;Installer.prototype.copyFirmware=async()=>{throw Error('Preflight interrupted');};
   try{await f.click('install');}finally{Installer.prototype.copyFirmware=copy;}
  }else if(phase==='firmware-copied')await f.click('install');
  const previousWrites=f.sd.writes.length,next=await setup('art-resume-'+phase,f,art);
- await next.pick('sd');await next.pick('boot');next.nodes['one-radio'].checked=true;next.nodes['one-radio'].onchange();await next.pick('backup');
+ await next.pick('sd');await next.pick('boot');await next.pick('backup');
  assert.match(next.nodes['artwork-summary'].textContent,/1 image selected/);assert.equal(next.downloads.length,0);assert(next.nodes['choose-artwork'].disabled);
  if(phase!=='firmware-copied')await next.click('install');
  assert.equal(next.downloads.length,phase==='backup-verified'?1:0);
@@ -143,8 +143,65 @@ for(const phase of ['backup-verified','sd-verified','firmware-copied'])test('sav
 
 test('changed catalog artwork cannot resume a saved flash or authorize a write',async()=>{
  const art=await collection(),f=await setup('art-save-changed',null,art);await f.click('choose-artwork');const input=f.nodes['artwork-grid'].children[0].children[0];input.checked=true;input.onchange();
- await f.pick('sd');await f.pick('boot');f.nodes['one-radio'].checked=true;f.nodes['one-radio'].onchange();await f.click('scan');await f.pick('backup');await f.click('backup');
+ await f.pick('sd');await f.pick('boot');await f.click('scan');await f.pick('backup');await f.click('backup');
  const changed=structuredClone(art);changed.catalog.items[0].sha256='a'.repeat(64);
- const next=await setup('art-resume-changed',f,changed);await next.pick('sd');await next.pick('boot');next.nodes['one-radio'].checked=true;next.nodes['one-radio'].onchange();await next.pick('backup');
+ const next=await setup('art-resume-changed',f,changed);await next.pick('sd');await next.pick('boot');await next.pick('backup');
  assert.match(next.nodes.message.textContent,/differs from the current collection/);assert(next.nodes.install.disabled);assert(next.nodes.verify.disabled);assert.equal(f.sd.writes.length,0);assert.equal(f.boot.writes.length,0);
+});
+
+test('selecting two distinct drives enables preview without a one-radio checkbox',async()=>{
+ const f=await setup('selected-pair');
+ assert.equal(f.nodes['one-radio'],undefined);
+ await f.pick('sd');assert.equal(f.nodes.scan.disabled,true);
+ await f.pick('boot',handle(f.sd));assert.equal(f.nodes.scan.disabled,true);
+ assert.match(f.nodes.message.textContent,/separate radio drives/);
+ await f.pick('boot');await f.click('scan');
+ assert.equal(f.nodes['step-radio'].open,false);
+ assert.equal(f.nodes['skip-backup'].disabled,false);
+ await f.pick('sd');assert.equal(f.nodes['skip-backup'].disabled,true);
+});
+
+test('confirmed skip enables Install update, while cancellation and changing drives do not',async()=>{
+ const f=await setup('skip-readiness');
+ await f.pick('boot');await f.pick('sd');await f.click('scan');
+ await f.click('skip-backup');await f.click('cancel-skip-backup');
+ assert.equal(f.nodes.install.disabled,true);
+ await f.click('skip-backup');await f.click('confirm-skip-backup');
+ assert.equal(f.nodes.install.disabled,false);
+ assert.equal(f.nodes['no-backup-notice'].hidden,false);
+ assert.equal(document.activeElement,f.nodes['step-sd-heading']);
+ await f.pick('sd',abort());assert.equal(f.nodes.install.disabled,false);
+ await f.pick('boot');assert.equal(f.nodes.install.disabled,true);
+ assert.equal(f.nodes.scan.disabled,false);
+ assert.equal(f.nodes.plan.hidden,true);
+ await f.click('scan');await f.click('skip-backup');await f.click('confirm-skip-backup');
+ await f.click('install');
+ assert.deepEqual(f.boot.writes,['KSE.UF2']);assert.deepEqual(f.backup.writes,[]);
+ await f.pick('boot',undefined,true);await f.pick('sd',undefined,true);
+ assert.equal(f.nodes.verify.disabled,true);
+ f.confirm();await f.click('verify');assert.equal(f.nodes['completion-dialog'].open,true);
+});
+
+test('a changed SD after skipping blocks writes and lets the user preview again',async()=>{
+ const f=await setup('skip-changed');
+ await f.pick('sd');await f.pick('boot');await f.click('scan');
+ await f.click('skip-backup');await f.click('confirm-skip-backup');
+ f.sd.files.get('MODELS/model1.yml')[0]^=1;
+ await f.click('install');assert.match(f.nodes.message.textContent,/model1.yml/);
+ assert.equal(f.nodes.install.disabled,true);assert.equal(f.nodes.scan.disabled,false);
+ assert.deepEqual(f.sd.writes,[]);assert.deepEqual(f.boot.writes,[]);
+ await f.click('scan');assert.equal(f.nodes['skip-backup'].disabled,false);
+});
+
+test('after an unbacked write fails the installer keeps the failure warning and blocks retries',async()=>{
+ const f=await setup('skip-failed-write');
+ await f.pick('sd');await f.pick('boot');await f.click('scan');
+ await f.click('skip-backup');await f.click('confirm-skip-backup');
+ f.sd.fail=()=>{if(f.sd.writes.length)throw Error('Simulated disconnect');};
+ await f.click('install');
+ assert.equal(f.sd.writes.length,1);
+ assert.match(f.nodes.message.textContent,/cannot be restored/);
+ assert.doesNotMatch(f.nodes.message.textContent,/No files were written/);
+ assert.equal(f.nodes.install.disabled,true);assert.equal(f.nodes.scan.disabled,true);
+ assert.deepEqual(f.boot.writes,[]);
 });

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 from build_gallery import ROOT, png_files
 
-MASTER = ROOT.parent.parent / 'KSE Images'
+MASTER = ROOT.parent.parent / 'artwork' / 'KSE Images'
 FOLDERS = {'Model Images': 'model-images', 'Wallpapers': 'wallpapers', 'Splash': 'startup-screens'}
 
 
