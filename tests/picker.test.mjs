@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {setTimeout as pause} from 'node:timers/promises';
-import {MemoryFS,makeDemo} from '../demo.js';
+import {MemoryFS,makeDemo,demoUF2} from '../demo.js';
 import {BrowserFS} from '../fs.js';
 import {Installer} from '../core.js';
 import {createBackupZip} from '../backup-zip.js';
@@ -229,4 +229,56 @@ test('after an unbacked write fails the installer keeps the failure warning and 
  assert.doesNotMatch(f.nodes.message.textContent,/No files were written/);
  assert.equal(f.nodes.install.disabled,true);assert.equal(f.nodes.scan.disabled,true);
  assert.deepEqual(f.boot.writes,[]);
+});
+
+test('skipped backup and a rejected UF2 write require readback before manual recovery',async()=>{
+  const f=await setup('skip-uf2-not-readable'),n=f.nodes;
+  await f.pick('sd');await f.pick('boot');await f.click('scan');
+  await f.click('skip-backup');await f.click('confirm-skip-backup');
+  let attempts=0;
+  f.boot.fail=action=>{
+    if(action==='stream-write'){attempts++;throw new DOMException('The requested file could not be read.','NotReadableError');}
+  };
+  await f.click('install');
+  assert.match(n.message.textContent,/writing KSE\.UF2.*NotReadableError.*accepted 0 of/);
+  assert.match(n['sd-result'].textContent,/step 05/);
+  assert(n['manual-firmware'].disabled&&n.install.disabled&&n.restore.disabled);
+  const sdWrites=f.sd.writes.length;
+  await f.pick('sd',undefined,true);await f.pick('boot',undefined,true);f.confirm();
+  assert(n['manual-firmware'].disabled);
+  await f.click('verify');
+  assert.match(n['final-result'].textContent,/exactly matches the original firmware/);
+  assert(!n['manual-firmware'].disabled&&n['manual-recovery'].open&&n['step-sd'].open);
+  assert(n.install.disabled&&n.restore.disabled);
+
+  // A new drive invalidates that exact match, even if it is also an MK3.
+  await f.pick('boot',undefined,true);f.confirm();
+  assert(n['manual-firmware'].disabled&&!n['manual-recovery'].open);
+  f.boot.files.set('CURRENT.UF2',demoUF2(3));
+  await f.click('verify');
+  assert.match(n['final-result'].textContent,/neither the original nor the release/);
+  assert(n['manual-firmware'].disabled&&n.install.disabled);
+  f.boot.files.set('CURRENT.UF2',demoUF2(1));
+  await f.click('verify');
+  const downloads=[];
+  document.createElement=tag=>tag==='a'?{click(){downloads.push(this.download);}}:element();
+  await f.click('manual-firmware');
+  assert.equal(downloads.length,1);
+  assert(n['manual-firmware'].disabled&&n.verify.disabled&&n.install.disabled);
+  f.boot.files.set('CURRENT.UF2',demoUF2(2));
+  await f.pick('sd',undefined,true);await f.pick('boot',undefined,true);f.confirm();await f.click('verify');
+  assert.equal(n['completion-dialog'].open,true);
+  assert.equal(attempts,1);assert.equal(f.sd.writes.length,sdWrites);
+  assert.deepEqual(f.backup.writes,[]);
+});
+
+test('selecting a different backup cannot erase a pending firmware attempt',async()=>{
+  const f=await setup('prevent-lost-attempt');await f.prepared();
+  await f.pick('sd',undefined,true);await f.pick('boot',undefined,true);
+  await f.pick('backup',handle(new MemoryFS()));
+  assert.match(f.nodes.message.textContent,/original backup folder/);
+  assert(f.nodes.install.disabled&&f.nodes.scan.disabled&&f.nodes.restore.disabled);
+  await f.pick('backup');f.confirm();await f.click('verify');
+  assert.equal(f.nodes['completion-dialog'].open,true);
+  assert.deepEqual(f.boot.writes,['KSE.UF2']);
 });

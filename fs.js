@@ -39,10 +39,15 @@ export class BrowserFS {
     }
     return handle.createWritable();
   }
-  async copyFirmware(bytes,progress){
+  async copyFirmware(bytes,progress,transfer={}){
     if(!this.readOnly)throw Error('Choose the dedicated firmware drive for UF2 copying');
     // Fixed filename only. Generic writes and deletion remain prohibited.
-    await transferUF2(async()=> (await this.file(UF2_FILENAME,true)).createWritable(),bytes,progress);
+    await transferUF2(async()=>{
+      transfer.stage='handle';
+      const handle=await this.file(UF2_FILENAME,true);
+      transfer.stage='open';
+      return handle.createWritable();
+    },bytes,progress,transfer);
   }
   async write(path,bytes,onCreate){
     const stream=await this.openWriter(path,onCreate);

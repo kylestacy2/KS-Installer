@@ -18,6 +18,14 @@ After installation, use **Appearance → Wallpaper & Startup** on the radio to a
 
 The gallery also offers individual PNGs, model thumbnails and ZIP packs. You can preview a model against a wallpaper on the dashboard, or preview a startup image by itself.
 
+## If the firmware copy reports an error
+
+Keep the installer tab open, especially after **Skip backup**. The activity report identifies the failed operation. A browser byte count alone cannot confirm what the bootloader programmed.
+
+1. Leave USB connected while the radio is writing. Once writing finishes or the radio is idle, eject both drives, unplug USB and power off. Restart in bootloader mode, reconnect USB, select both drives again and run step 05.
+2. If verification passes, the update is complete. If the SD files pass and the firmware exactly matches the original, step 04 offers **Download UF2 for manual recovery**. Use Finder or File Explorer to copy that file once to the same radio’s **EDGETX_UF2** drive. Wait for **Writing complete**, then repeat the restart and step 05.
+3. If the firmware matches neither version, the bootloader differs, or verification cannot finish, stop and save the activity report. Do not repeat the installation or restore only the SD files. Verify the firmware and check the radio on the bench before flying.
+
 ## Local build
 
 ```sh

@@ -62,26 +62,63 @@ export function parseUF2(bytes,{installer=false}={}){
 const equal=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 // A UF2 volume can flash blocks before close() returns. Abort only releases the
 // browser stream; it cannot undo a partial flash. Never retry automatically.
-export async function transferUF2(openWriter,bytes,progress=()=>{}){
+export async function transferUF2(openWriter,bytes,progress=()=>{},transfer={}){
   parseUF2(bytes,{installer:true});
+  transfer.stage='open';
+  transfer.bytesAccepted=0;
   const stream=await openWriter();
   try{
+    transfer.stage='write';
     for(let offset=0;offset<bytes.length;offset+=65536){
       const chunk=bytes.subarray(offset,offset+65536);await stream.write(chunk);
-      progress(offset+chunk.length,bytes.length,UF2_FILENAME);
+      // Accepted by the browser stream. Only CURRENT.UF2 proves what flashed.
+      transfer.bytesAccepted=offset+chunk.length;
+      progress(transfer.bytesAccepted,bytes.length,UF2_FILENAME);
     }
+    transfer.stage='close';
     await stream.close();
-  }catch(error){await stream.abort().catch(()=>{});throw error;}
+  }catch(error){
+    try{await stream.abort();}catch{ /* Preserve the original transfer error. */ }
+    throw error;
+  }
+}
+const transferSteps={
+  'record-before':'saving the backup record before copying firmware',
+  'handle':'creating KSE.UF2 on EDGETX_UF2',
+  'open':'opening KSE.UF2 for writing',
+  'write':'writing KSE.UF2',
+  'close':'closing KSE.UF2',
+  'record-after':'saving the backup record after the firmware stream closed'
+};
+function transferFailure(attempt){
+  const stage=transferSteps[attempt.failedAt];
+  const reason=attempt.error.replace(/[.\s]+$/,'');
+  const detail=['handle','open','record-before'].includes(attempt.failedAt)
+    ? 'The installer did not send firmware data.'
+    : 'The browser accepted '+attempt.bytesAccepted+' of '+attempt.totalBytes+' bytes. The radio still needs verification.';
+  return Error('Firmware copy is not verified. Failed while '+stage+' ('+attempt.errorName+'). '+reason+'. '+detail+' '+restartRadio+' Confirm the restart and run the final check in step 05. No automatic retry or SD rollback was performed.');
 }
 export function verifyFirmware(current,previous,target){
   const actual=parseUF2(current),before=parseUF2(previous),expected=parseUF2(target,{installer:true});
+  for(let address=0x08000000;address<0x08010000;address+=256)check(equal(actual.get(address).data,before.get(address).data),'Bootloader differs from the original. Stop and check that you reconnected the same radio.');
   let app=0;
   for(const [address,block]of expected){
-    if(address>=0x90000000){check(actual.has(address)&&equal(actual.get(address).data,block.data),'Installed firmware differs. '+restartRadio+' Then verify again.');app++;}
+    if(address>=0x90000000){
+      if(!actual.has(address)||!equal(actual.get(address).data,block.data))firmwareMismatch(current,previous,'Installed firmware differs.');
+      app++;
+    }
   }
-  check([...actual.keys()].filter(a=>a>=0x90000000).length===app,'Firmware readback size differs. '+restartRadio+' Then verify again.');
-  for(let address=0x08000000;address<0x08010000;address+=256)check(equal(actual.get(address).data,before.get(address).data),'Bootloader differs from the backup.');
+  if([...actual.keys()].filter(a=>a>=0x90000000).length!==app)firmwareMismatch(current,previous,'Firmware readback size differs.');
   return {applicationBlocks:app,preservedBootloaderBlocks:256};
+}
+function firmwareMismatch(current,previous,reason){
+  // A mismatch alone cannot distinguish an untouched radio from a partial flash.
+  if(equal(current,previous)){
+    const error=Error(reason+' CURRENT.UF2 exactly matches the original firmware. The SD files passed verification. Keep this tab open.');
+    error.code='FIRMWARE_UNCHANGED';
+    throw error;
+  }
+  throw Error(reason+' CURRENT.UF2 matches neither the original nor the release. The write may be incomplete. Do not fly or retry the copy. Check the selected drives and verify again in bootloader mode.');
 }
 export async function readRadioSettings(sd){
   const radio=await sd.read('RADIO/radio.yml');
@@ -396,17 +433,24 @@ export class Installer {
     check(await sha256(await this.boot.read('CURRENT.UF2'))===this.journal.firmwareHash,'Firmware changed since backup. '+restartRadio+' Verify before proceeding.');
     check(!this.cancel(),'Firmware copy cancelled before writing.');
     this.journal.phase='firmware-copying';this.journal.firmwareWritten=null;
-    this.journal.firmwareAttempt={file:UF2_FILENAME,sha256:this.manifest.firmware.sha256,started:new Date().toISOString()};
+    const attempt=this.journal.firmwareAttempt={file:UF2_FILENAME,sha256:this.manifest.firmware.sha256,started:new Date().toISOString(),totalBytes:target.length};
+    const transfer={stage:'record-before',bytesAccepted:0};
     this.status('Copying firmware to EDGETX_UF2…','Keep the radio connected and this tab open. Cancellation is disabled during firmware copying.');
     try{
       await this.record(); // Durable intent before opening ANY firmware writer.
-      await this.boot.copyFirmware(target,this.progress);
-      this.journal.phase='firmware-copied';this.journal.firmwareAttempt.copyCompleted=new Date().toISOString();
+      transfer.stage='open';
+      await this.boot.copyFirmware(target,this.progress,transfer);
+      attempt.bytesAccepted=target.length;
+      this.journal.phase='firmware-copied';attempt.copyCompleted=new Date().toISOString();
+      transfer.stage='record-after';
       await this.record();return this.journal;
     }catch(error){
-      this.journal.phase='firmware-check-required';this.journal.firmwareAttempt.error=error.message;
+      this.journal.phase='firmware-check-required';
+      attempt.failedAt=transfer.stage;
+      attempt.bytesAccepted??=transfer.bytesAccepted;
+      attempt.errorName=error.name||'Error';attempt.error=error.message||String(error);
       await this.record().catch(()=>{});
-      throw Error('Firmware copy is not verified: '+error.message+'. '+restartRadio+' Confirm the restart and run the final check. No automatic retry or SD rollback was performed.');
+      throw transferFailure(attempt);
     }
   });}
   async verifyInstalledFiles(){
@@ -435,7 +479,9 @@ export class Installer {
     await this.validateJournal({compareRadioSettings:false});
     const target=this.files.get('@firmware');check(target&&await sha256(target)===this.manifest.firmware.sha256,'Load the verified release first.');
     const installedFiles=await this.verifyInstalledFiles();
-    const result=verifyFirmware(await this.boot.read('CURRENT.UF2'),await this.originalFirmware(),target);
+    const current=await this.boot.read('CURRENT.UF2'),original=await this.originalFirmware();
+    check(await sha256(original)===this.journal.firmwareHash,'Original firmware reference changed during verification.');
+    const result=verifyFirmware(current,original,target);
     this.journal.phase='verified';this.journal.firmwareWritten=true;this.journal.verification={...result,installedFiles,sdScope:'installed-release-files',at:new Date().toISOString(),hardwareRuntimeVerified:false};await this.record();return this.journal;
   });}
 }

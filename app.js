@@ -6,7 +6,7 @@ import {loadCatalog,loadArtwork,selectArtwork,artworkIdentity,artworkThumbnailUR
 const $=id=>document.getElementById(id);
 // pinned: the latest published release (release.json); release: the package in use.
 let pinned,release,files,sd,boot,backup,engine,demo=false,busy=false,cancel=false,scanned=false,backupReady=false,sdReady=false,complete=false,resumeReady=false,recoveryReady=false;
-const activity=[];let messageTimer,demoDrives;
+const activity=[];let messageTimer,demoDrives,originalConfirmed=false;
 let artworkCatalog=null,artwork=[],artworkFiles=new Map(),artworkIds=new Set(),artworkControls=[];
 const sdPhases=['sd-verified','verified',...FIRMWARE_PHASES];
 const stepKeys=['release','radio','backup','sd','verify'];
@@ -56,11 +56,20 @@ function drawSteps(){
 }
 const firmwareAttempted=()=>!!engine?.journal?.firmwareAttempt||FIRMWARE_PHASES.includes(engine?.journal?.phase);
 const skipPrepared=()=>engine?.backupSkipped&&engine.journal.phase==='backup-skipped';
+function clearManualRecovery(){
+  if(!originalConfirmed)return;
+  originalConfirmed=false;
+  $('manual-recovery').open=false;
+  $('sd-result').textContent='SD files verified. Complete step 05 before any further firmware copy.';
+  $('final-result').textContent='Verify the firmware on the reconnected radio.';
+}
 function clearPreview(){
+  clearManualRecovery();
   engine=null;scanned=backupReady=sdReady=complete=resumeReady=recoveryReady=false;
   $('plan').hidden=true;$('sd-result').textContent=initialInstallHint;
 }
 function reconnectRequired(){
+  clearManualRecovery();
   if(demo)demoDrives={sd,boot};
   sd=boot=null;$('reconnected').checked=false;
   revealStep='verify';
@@ -90,7 +99,7 @@ function draw(){
     'install':ready&&(prepared||sdReady)&&!complete&&!pending&&connected&&(backup||skipped),
     'verify':files&&connected&&(backup||skipped)&&(sdReady||resumeReady)&&$('reconnected').checked,
     'restore':files&&connected&&backup&&recoveryReady&&!skipped&&!pending&&!complete,
-    'manual-firmware':!demo&&sdReady&&ready&&!complete,
+    'manual-firmware':!demo&&sdReady&&ready&&!complete&&pending&&connected&&originalConfirmed&&$('reconnected').checked,
     'demo-reconnect':demo&&pending&&!sd&&!boot,
     'demo':!engine?.journal||demo||complete,'reset':true,'report':activity.length>0
   }))$(id).disabled=active||!enabled;
@@ -243,11 +252,18 @@ async function action(title,fn,step,onPickerCancel){
       clearPreview();step='radio';
       text+=' No files were written. Check the radio and preview changes again.';
     }
+    if(step==='verify'&&firmwareAttempted()&&$('reconnected').checked&&e.code==='FIRMWARE_UNCHANGED'&&!demo){
+      originalConfirmed=true;
+      text+=' On the same radio, use Download UF2 for manual recovery in step 04. Do not repeat the SD installation.';
+      $('manual-recovery').open=true;
+      $('sd-result').textContent=text;
+    }
+    if(step==='verify')$('final-result').textContent=text;
     log(text,true,e.fileListDiff);message(text);stage(firmwareAttempted()?'Firmware verification needed.':'Stopped.',text);
     journalState();
     if(engine?.journal?.phase==='restored'){scanned=false;resumeReady=false;stage('Previous SD files restored.', 'The firmware was not written. Start a fresh scan and choose an empty backup folder to try again.');}
     if(engine?.journal?.phase==='recovery-required')stage('Reconnect to recover.',text);
-    revealStep=firmwareAttempted()?'verify':step;
+    revealStep=originalConfirmed?'sd':firmwareAttempted()?'verify':step;
   }finally{log('Step duration: '+((performance.now()-started)/1000).toFixed(1)+' seconds.');busy=false;draw();if(pickerCancelled)onPickerCancel();}
 }
 async function checkHandles(candidate,kind){
@@ -303,6 +319,13 @@ function chooseFolder(kind,step,buttonId){
     }
     await checkHandles(handle,kind);
     const fs=new BrowserFS(handle,{readOnly:kind==='boot'});
+    // Never discard an in-flight firmware attempt by choosing a new folder.
+    if(kind==='backup'&&firmwareAttempted()){
+      if(!backup?.handle||!await backup.handle.isSameEntry(handle))throw Error('Select the original backup folder for this firmware transfer. Keep this tab open and finish step 05.');
+      backup=fs;
+      stage('Backup folder reselected.','Continue verification in step 05.');return;
+    }
+    clearManualRecovery();
     complete=false;
     if(kind==='sd'){sd=fs;$('reconnected').checked=false;}else if(kind==='boot'){boot=fs;$('reconnected').checked=false;}else{
       backup=fs;backupReady=sdReady=resumeReady=recoveryReady=false;if(engine)engine.journal=null;
@@ -319,7 +342,7 @@ function chooseFolder(kind,step,buttonId){
 }
 for(const kind of ['sd','boot','backup'])$('choose-'+kind).onclick=()=>chooseFolder(kind,kind==='backup'?'backup':'radio','choose-'+kind);
 for(const kind of ['sd','boot'])$('reselect-'+kind).onclick=()=>chooseFolder(kind,'verify','reselect-'+kind);
-$('reconnected').onchange=()=>{if($('reconnected').checked)revealStep='verify';draw();};
+$('reconnected').onchange=()=>{clearManualRecovery();if($('reconnected').checked)revealStep='verify';draw();};
 $('scan').onclick=()=>action('Checking the radio…',async()=>{
   if(!demo&&!(await boot.exists('INFO_UF2.TXT')))throw Error('Select the root of EDGETX_UF2.');
   if(artwork.length){stage('Downloading and checking selected images…','All selected images are checked before any radio files are changed.');artworkFiles=await loadArtwork(artwork,{cancel:()=>cancel,progress});log(artwork.length+' selected artwork files downloaded and checksummed.');}
@@ -365,6 +388,7 @@ $('install').onclick=()=>action('Installing the update…',async()=>{
     stage('UF2 copied — restart and reconnect.',demo?'Use Simulate radio restart in step 05, then run the final check.':radioRestartInstructions);
   }catch(error){
     if(sdReady&&!firmwareAttempted())$('sd-result').textContent='SD files are verified, but firmware copying has not started. Resolve the error, then choose Continue update; the SD installation will not be repeated.';
+    if(firmwareAttempted())$('sd-result').textContent='SD files verified. Restart in bootloader mode and complete step 05 before any further firmware copy.';
     throw error;
   }finally{
     if(firmwareAttempted())reconnectRequired();
@@ -378,12 +402,16 @@ $('demo-reconnect').onclick=()=>{
   log('Radio power-off, bootloader restart and USB reconnect simulated. No physical USB behavior tested.');draw();
 };
 $('manual-firmware').onclick=()=>{
-  if(demo||busy||!sdReady)return;
+  if(demo||busy||!originalConfirmed||$('manual-firmware').disabled)return;
   download(files.get('@firmware'),'KSE-2.12.1-KS-MK3.uf2');
-  reconnectRequired();stage('Manual firmware copy selected.','Copy the downloaded UF2 to EDGETX_UF2. '+radioRestartInstructions);draw();
+  reconnectRequired();
+  $('sd-result').textContent='Manual firmware recovery selected. Verify again in step 05 after the copy and restart.';
+  $('final-result').textContent='After the manual copy, restart in bootloader mode and verify again.';
+  log('Manual UF2 download requested after verifying that the original firmware is unchanged. No firmware was sent by the installer during this download.');
+  stage('Manual firmware copy selected.','Copy the downloaded UF2 to EDGETX_UF2. '+radioRestartInstructions);draw();
 };
 $('verify').onclick=()=>action('Verifying installed files and firmware…',async()=>{
-  complete=false;draw();
+  clearManualRecovery();complete=false;draw();
   const result=await getEngine().verifyFinal({reconnected:$('reconnected').checked});backupReady=!engine.backupSkipped;sdReady=complete=true;
   stage(demo?'Demo complete.':'Installation verified.','Firmware readback and installed release files match. Eject both drives through your computer before restarting the radio.');
   $('final-result').textContent=result.verification.installedFiles+' installed SD files and '+result.verification.applicationBlocks+' application blocks verified; original bootloader preserved. Radio operation still needs a bench check.';
@@ -395,7 +423,7 @@ $('restore').onclick=()=>{
     await getEngine().restore();backupReady=sdReady=complete=scanned=false;stage('Previous SD files restored.','The SD matches your backup. Firmware was not changed by the installer.');log('Previous SD files restored and verified.');
   },'backup');
 };
-$('report').onclick=()=>download(encode(JSON.stringify({schema:1,prototype:true,demo,release:release?.id,backupSkipped:!!engine?.backupSkipped,activities:activity,phase:engine?.journal?.phase||'not-started',verification:engine?.journal?.verification||null},null,2)),'KSE-install-report.json','application/json');
+$('report').onclick=()=>download(encode(JSON.stringify({schema:1,prototype:true,demo,release:release?.id,backupSkipped:!!engine?.backupSkipped,activities:activity,phase:engine?.journal?.phase||'not-started',firmwareAttempt:engine?.journal?.firmwareAttempt||null,verification:engine?.journal?.verification||null},null,2)),'KSE-install-report.json','application/json');
 $('demo').onclick=()=>action('Connecting a demo radio…',async()=>{
   const d=await makeDemo();
   clearLoadedRelease();artwork=artworkFor(d.manifest);

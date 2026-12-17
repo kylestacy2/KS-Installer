@@ -28,8 +28,8 @@ export function demoUF2(value,{installer=false}={}){
   });return bytes;
 }
 export class MemoryBootFS extends MemoryFS {
-  async copyFirmware(bytes,progress){
-    await transferUF2(()=>this.openWriter(UF2_FILENAME),bytes,progress);
+  async copyFirmware(bytes,progress,transfer){
+    await transferUF2(()=>this.openWriter(UF2_FILENAME),bytes,progress,transfer);
     // Emulate the bootloader's resulting readback only after stream completion.
     // Tests separately inject partial writes, stale readback and disconnects.
     const current=bytes.slice(),before=await this.read('CURRENT.UF2'),v=new DataView(current.buffer);
