@@ -6,7 +6,7 @@
 
 KSE Touch is a closed beta. Download `EdgeTXKSE.zip` from the private KSE-Touch release named on the installer page (beta access required), then choose it in step 01 on a TX16S MK3 or MK3 MAX from a supported desktop browser. The installer never offers release files itself. It accepts **every KSE Touch version**: the release in `release.json` is matched exactly (whole-ZIP SHA-256 and every file), and any other `EdgeTXKSE.zip` is checked against the `SHA256SUMS.txt` inside it, the same list `release.json` is built from (every SD file, the RF2 settings defaults and the firmware). Such a package may not write models, radio settings or RF preferences, its firmware must carry a KSE Touch `2.12.1-KS…` tag, and the UF2 must keep the bootloader. The page labels it "checked against its own checksums", since that proves the download is complete and unchanged but not who built it.
 
-1. Load the release. In **Make it yours**, choose **Add all** for every model image, wallpaper and startup screen. You can also choose individual images or skip this step. Search and category filters only affect browsing.
+1. In **Make it yours**, choose **Add all** before or after loading the release ZIP. This clears filters and shows every model image, wallpaper and startup screen checked. Uncheck any you want to leave out, or skip artwork entirely. The installer verifies your ZIP before you can select radio drives.
 2. In bootloader mode, select the SD card and EDGETX_UF2 drive from the same radio and preview the changes.
 3. Save a backup (recommended) or confirm **Skip backup**, then choose **Install update**. The installer verifies the SD files before transferring firmware. Follow the reconnect instructions for final verification.
 

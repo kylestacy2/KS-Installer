@@ -116,8 +116,14 @@ function draw(){
   $('install').textContent=sdReady&&!pending&&!complete?'Continue update':'Install update';$('next-steps').hidden=!complete;
   const artworkLocked=active||!!engine?.journal;
   const allSelected=artworkIds.size>0&&artworkIds.size===artworkCatalog?.length;
-  $('choose-artwork').disabled=!ready||!canUse||artworkLocked;
-  $('add-all-artwork').disabled=$('choose-artwork').disabled||allSelected;
+  $('choose-artwork').disabled=artworkLocked;
+  $('choose-artwork').textContent=$('artwork-panel').hidden?'Choose images':'Hide images';
+  $('choose-artwork').ariaExpanded=String(!$('artwork-panel').hidden);
+  $('add-all-artwork').disabled=artworkLocked||allSelected;
+  $('add-all-artwork').textContent=allSelected?'All '+artworkIds.size+' selected':'Add all';
+  $('add-all-artwork').classList.toggle('selected',allSelected);
+  $('artwork-next').hidden=ready||!artwork.length;
+  $('artwork-next').textContent=canUse?'Choose EdgeTXKSE.zip in step 01 to continue with these images.':'Use desktop Chrome or Edge to install these images, or try the demo radio.';
   $('continue-artwork').disabled=artworkLocked||!ready;
   $('continue-artwork').textContent=artwork.length?'Continue with selected images':'Continue without extra images';
   $('clear-artwork').disabled=artworkLocked||!artwork.length;
@@ -156,11 +162,17 @@ function getEngine(){
 function resetArtwork(){
   artwork=[];artworkIds=new Set();artworkFiles=new Map();artworkCatalog=null;artworkControls=[];
   $('artwork-panel').hidden=true;$('artwork-grid').replaceChildren();
+  $('artwork-search').value='';$('artwork-category').value='';
+}
+function artworkFor(manifest,ids=artworkIds){
+  // Until a ZIP is verified, paths are provisional. Recompute them against
+  // the actual release so an optional image cannot replace a package file.
+  return ids.size?selectArtwork(manifest??{files:[]},artworkCatalog.filter(item=>ids.has(item.id))):[];
 }
 function applyArtwork(ids){
-  const chosen=selectArtwork(release,artworkCatalog.filter(item=>ids.has(item.id)));
+  const chosen=artworkFor(files?release:null,ids);
   artwork=chosen;artworkIds=ids;artworkFiles=new Map();clearPreview();
-  stage('Artwork selection updated.','Continue to check the radio before backup. Selected images copy with the SD files.');
+  stage('Artwork selection updated.',files?'Continue to check the radio before backup. Selected images copy with the SD files.':'Choose your release ZIP in step 01 or try the demo radio.');
 }
 function changeArtwork(ids){
   if(busy||engine?.journal)return;
@@ -187,18 +199,22 @@ function renderArtwork(){
 }
 function openArtwork(addAll){
   if($(addAll?'add-all-artwork':'choose-artwork').disabled)return;
+  if(!addAll&&!$('artwork-panel').hidden){
+    $('artwork-panel').hidden=true;draw();return;
+  }
   return action('Loading the artwork collection…',async()=>{
     const catalog=artworkCatalog??await loadCatalog();
     if(cancel)throw Error('Artwork selection cancelled. No radio files changed.');
     if(!catalog.length)throw Error('The artwork collection is empty. Retry or continue without images.');
     artworkCatalog=catalog;
     if(addAll){
-      // Select the complete catalog without loading the thumbnail grid.
       applyArtwork(new Set(catalog.map(item=>item.id)));
-      return;
+      $('artwork-search').value='';$('artwork-category').value='';$('artwork-grid').scrollTop=0;
+    }else{
+      stage('Choose your artwork.','Select any images you want, or continue with none. Your selections will copy before the firmware.');
     }
-    renderArtwork();$('artwork-panel').hidden=false;$('step-artwork').open=true;
-    stage('Choose your artwork.','Select any images you want, or continue with none. Your selections will copy before the firmware.');
+    if(!artworkControls.length)renderArtwork();else filterArtwork();
+    $('artwork-panel').hidden=false;$('step-artwork').open=true;
   },'artwork');
 }
 $('choose-artwork').onclick=()=>openArtwork(false);
@@ -242,7 +258,9 @@ function download(bytes,name,type='application/octet-stream'){
 }
 const canLoadRelease=()=>!busy&&!demo&&supported()&&(!engine?.journal||complete);
 function clearLoadedRelease(){
-  files=null;clearPreview();resetArtwork();sd=boot=backup=null;
+  // Keep first-visit choices through ZIP verification (including a retry).
+  if(files)resetArtwork();
+  files=null;clearPreview();sd=boot=backup=null;
   $('reconnected').checked=false;resetSteps();
 }
 function showRelease(){
@@ -251,6 +269,7 @@ function showRelease(){
 }
 function acceptRelease({manifest,files:loaded,published}){
   parseUF2(loaded.get('@firmware'),{installer:true});
+  artwork=artworkFor(manifest);
   release=manifest;files=loaded;showRelease();
   stage('Release verified.','Choose any optional images, then connect the radio in bootloader mode and select its two drives.');
   log(published?'Release hash and all '+files.size+' install resources match '+release.id+'.'
@@ -378,12 +397,15 @@ $('restore').onclick=()=>{
 };
 $('report').onclick=()=>download(encode(JSON.stringify({schema:1,prototype:true,demo,release:release?.id,backupSkipped:!!engine?.backupSkipped,activities:activity,phase:engine?.journal?.phase||'not-started',verification:engine?.journal?.verification||null},null,2)),'KSE-install-report.json','application/json');
 $('demo').onclick=()=>action('Connecting a demo radio…',async()=>{
-  const d=await makeDemo();({manifest:release,files,sd,boot,backup}=d);clearPreview();resetArtwork();demo=true;demoDrives=null;$('reconnected').checked=false;$('demo-banner').hidden=false;resetSteps();
+  const d=await makeDemo();
+  clearLoadedRelease();artwork=artworkFor(d.manifest);
+  ({manifest:release,files,sd,boot,backup}=d);demo=true;demoDrives=null;$('demo-banner').hidden=false;
   $('release-label').textContent='Demo release · no hardware writes';$('release-link').hidden=true;
   stage('Try the installation workflow.','Click Check radio & preview changes. The demo includes existing settings, a saved layout and personal files.');log('Demo uses the same backup, SD install, UF2 copy and verification steps with memory drives only.');
 },'release');
 $('reset').onclick=()=>location.reload();
 window.addEventListener('beforeunload',event=>{if(busy||(engine?.backupSkipped&&!complete)){event.preventDefault();event.returnValue='';}});
+resetArtwork();
 try{
   const response=await fetch('./release.json',{cache:'no-store'});if(!response.ok)throw Error('Release information is unavailable');const candidate=await response.json();
   if(candidate.firmwareWriteEnabled!==true)throw Error('This release does not enable the verified UF2 copy step');

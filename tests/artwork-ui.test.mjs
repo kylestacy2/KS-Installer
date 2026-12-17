@@ -8,7 +8,7 @@ const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
 const manifest=JSON.parse(await readFile(new URL('../release.json',import.meta.url)));
 const element=()=>({disabled:false,hidden:false,checked:false,open:false,value:'',textContent:'',children:[],classList:{toggle(){}},focus(){document.activeElement=this;},scrollIntoView(){},append(x){this.children.push(x);},replaceChildren(){this.children=[];},showModal(){this.open=true;},close(){this.open=false;this.onclose?.();}});
 let sequence=0;
-async function setup(){
+async function setup({demo=true}={}){
   const assets=await collection(),nodes=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],element()])),requests=[];
   globalThis.document={getElementById:id=>{assert(nodes[id],id);return nodes[id];},createElement:element};
   globalThis.window={addEventListener(){}};
@@ -29,7 +29,8 @@ async function setup(){
     try{await nodes[id].onclick();}finally{Installer.prototype.scan=scan;}
   };
   state.select=(position,checked=true)=>{const input=nodes['artwork-grid'].children[position].children[0];assert(!input.disabled);input.checked=checked;input.onchange();};
-  await state.click('demo');return state;
+  if(demo)await state.click('demo');
+  return state;
 }
 
 test('the optional section never fetches artwork or blocks the default install',async()=>{
@@ -39,12 +40,33 @@ test('the optional section never fetches artwork or blocks the default install',
   assert.equal(f.nodes['completion-title'].textContent,'Demo complete!');assert.equal(f.nodes['artwork-after-install'].hidden,true);
   assert(f.requests.every(url=>url.endsWith('release.json')));
 });
-test('Add all works before opening the grid and installs shared startup and wallpaper files once',async()=>{
+test('Add all shows checked images on first visit and keeps them when starting the demo',async()=>{
+  const f=await setup({demo:false}),n=f.nodes;
+  await f.click('add-all-artwork');
+  assert.equal(n['artwork-panel'].hidden,false);
+  assert.equal(n['artwork-grid'].children.length,3);
+  assert(n['artwork-grid'].children.every(card=>card.children[0].checked));
+  assert.equal(n['add-all-artwork'].textContent,'All 3 selected');
+  await f.click('choose-artwork');assert(n['artwork-panel'].hidden);
+  await f.click('choose-artwork');assert(!n['artwork-panel'].hidden);
+  assert(n['artwork-grid'].children.every(card=>card.children[0].checked));
+  for(const id of ['choose-sd','choose-boot','scan','backup','install','continue-artwork'])assert(n[id].disabled,id);
+  assert.deepEqual(f.requests,['./release.json','./gallery/catalog.json']);
+  f.select(1,false);
+  assert.equal(n['add-all-artwork'].textContent,'Add all');
+  await f.click('demo');
+  assert.match(n['artwork-summary'].textContent,/2 images selected/);
+  assert.deepEqual(n['artwork-grid'].children.map(card=>card.children[0].checked),[true,false,true]);
+  await f.click('scan');assert.equal(f.engine.artwork.length,2);
+});
+test('Add all opens the checked grid and installs shared startup and wallpaper files once',async()=>{
   const f=await setup(),wallpaper=f.assets.catalog.items[1];
   f.assets.catalog.items.push({...wallpaper,group:'startup-screens',id:'startup-screens/'+wallpaper.file});
   await f.click('add-all-artwork');
   assert.deepEqual(f.requests,['./release.json','./gallery/catalog.json']);
-  assert(f.nodes['artwork-panel'].hidden);
+  assert(!f.nodes['artwork-panel'].hidden);
+  assert.equal(f.nodes['artwork-grid'].children.length,4);
+  assert(f.nodes['artwork-grid'].children.every(card=>card.children[0].checked));
   assert.match(f.nodes['artwork-summary'].textContent,/All 4 images selected · 3 files/);
   assert.equal(f.nodes['artwork-selection'].children.length,3);
   assert(f.nodes['add-all-artwork'].disabled);
@@ -62,6 +84,8 @@ test('Add all ignores search and category filters, invalidates preview and remai
   assert.equal(f.nodes['artwork-results'].textContent,'1 images shown');
   await f.click('add-all-artwork');
   assert(f.nodes['artwork-grid'].children.every(card=>card.children[0].checked));
+  assert(f.nodes['artwork-grid'].children.every(card=>!card.hidden));
+  assert.equal(f.nodes['artwork-results'].textContent,'3 images shown');
   assert(f.nodes.plan.hidden&&f.nodes.backup.disabled&&f.nodes['skip-backup'].disabled);
   assert.equal(f.requests.filter(url=>url.endsWith('catalog.json')).length,1);
   await f.click('clear-artwork');assert(!f.nodes['add-all-artwork'].disabled);

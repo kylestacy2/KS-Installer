@@ -18,7 +18,7 @@ for(const name of ['list','exists','read','stat','blob','write','remove','openWr
 const element=()=>({disabled:false,hidden:false,checked:false,open:true,showModal(){this.open=true;},close(){this.open=false;this.onclose?.();},value:'',textContent:'',children:[],classList:{toggle(){}},focus(){document.activeElement=this;},scrollIntoView(){},append(x){this.children.push(x);},replaceChildren(){this.children=[];}});
 const abort=()=>new DOMException('User dismissed the folder picker','AbortError');
 const handle=fs=>({name:fs.name,fs,isSameEntry:async other=>fs===other.fs,resolve:async other=>fs===other.fs?[]:null});
-async function setup(label,existing=null,art=null){
+async function setup(label,existing=null,art=null,beforeRelease=null){
  const f=existing||await makeDemo(),archive=new MemoryFS(),entries=[];
  for(const item of [...f.manifest.files,f.manifest.settings,f.manifest.firmware]){
   const bytes=f.files.get(item.path||'@firmware');item.size=bytes.length;item.archive='EdgeTXKSE/'+(item.path?'SD/'+item.path:'Firmware/test.uf2');
@@ -42,6 +42,7 @@ async function setup(label,existing=null,art=null){
   for(let i=0;nodes['choose-sd'].disabled&&i<1000;i++)await pause(1);
   assert.equal(nodes['choose-sd'].disabled,false,'picker/action must release busy state');
  };
+ if(beforeRelease)await beforeRelease(nodes);
  nodes.zip.files=[blob];await nodes.zip.onchange();assert.equal(nodes['release-status'].textContent,'Verified');
  const pick=async(kind,result=handle(f[kind]),step5=false)=>{responses.push(result);await click((step5?'reselect-':'choose-')+kind);};
  const prepared=async()=>{await pick('sd');await pick('boot');await click('scan');await pick('backup');await click('backup');await click('install');};
@@ -120,6 +121,30 @@ test('a saved SD-verified journal resumes the combined update without reinstalli
  await next.click('install');assert.equal(next.sd.writes.length,writes);assert.deepEqual(next.boot.writes,['KSE.UF2']);
  await next.pick('sd',undefined,true);await next.pick('boot',undefined,true);next.confirm();await next.click('verify');
  assert.equal(next.nodes['stage-title'].textContent,'Installation verified.');
+});
+
+test('Add all survives a rejected ZIP and rechecks destinations against the verified package',async()=>{
+ const art=await collection(),radio=await makeDemo(),image=art.catalog.items[0];
+ const personal=new TextEncoder().encode('Release image');
+ radio.files.set(image.path,personal);
+ radio.manifest.files.push({path:image.path,sha256:await sha256(personal),size:personal.length});
+ const f=await setup('art-before-zip',radio,art,async nodes=>{
+  assert.equal(nodes['add-all-artwork'].disabled,false);
+  await nodes['add-all-artwork'].onclick();
+  assert.match(nodes['artwork-summary'].textContent,/All 3 images selected/);
+  assert(nodes['artwork-selection'].children.some(li=>li.textContent.endsWith('/'+image.path)));
+  nodes.zip.files=[new Blob(['wrong ZIP'])];await nodes.zip.onchange();
+  assert.equal(nodes['release-status'].textContent,'Not loaded');
+  assert(nodes['choose-sd'].disabled&&nodes.install.disabled);
+  assert.match(nodes['artwork-summary'].textContent,/All 3 images selected/);
+ });
+ const alternate='IMAGES/KSE-'+image.sha256.slice(0,16)+'.png';
+ assert(f.nodes['artwork-selection'].children.some(li=>li.textContent.endsWith('/'+alternate)));
+ assert.equal(f.nodes['artwork-grid'].children.filter(card=>card.children[0].checked).length,3);
+ assert.equal(f.downloads.length,0);
+ await f.prepared();
+ assert.deepEqual(await f.sd.read(image.path),personal);
+ assert.deepEqual(await f.sd.read(alternate),art.files.get(image.path));
 });
 
 for(const phase of ['backup-verified','sd-verified','firmware-copied'])test('saved artwork resumes from '+phase+' with trusted catalog checks and correct download behavior',async()=>{

@@ -17,6 +17,26 @@ INSTALLER_ASSETS = {
     'core.js', 'fs.js', 'zip.js', 'backup-zip.js', 'demo.js', 'release.json', 'artwork.js', 'gallery-radio.js',
 }
 GALLERY_FOLDERS = {'wallpapers', 'model-images', 'startup-screens', 'preview', 'thumbnails', 'packs', 'tiles'}
+MODULE_IMPORT = re.compile(r"""(\b(?:from|import)\s*['"])([^'"]+)(?=['"])""")
+PAGE_ASSET = re.compile(r"""(\b(?:src|href)=['"](?:\.\.?/)*[\w.-]+\.(?:js|css))(?=['"])""")
+
+
+def version_assets(site):
+    # Browsers do not propagate the entrypoint query to its imports. Give the
+    # entire module graph one version, including shared dependencies.
+    assets = sorted(p for p in site.rglob('*') if p.suffix in {'.js', '.css'})
+    digest = hashlib.sha256()
+    for path in assets:
+        digest.update(path.relative_to(site).as_posix().encode() + b'\0')
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    query = '?v=' + digest.hexdigest()[:16]
+    for path in assets:
+        if path.suffix == '.js':
+            text = path.read_text(encoding='utf-8')
+            path.write_text(MODULE_IMPORT.sub(r'\1\2' + query, text), encoding='utf-8')
+    for path in site.rglob('*.html'):
+        text = path.read_text(encoding='utf-8')
+        path.write_text(PAGE_ASSET.sub(r'\1' + query, text), encoding='utf-8')
 
 
 class Page(HTMLParser):
@@ -64,8 +84,10 @@ def validate_site(site):
                 assert not pages[path].inline_scripts, f'Inline script in {relative}'
                 assert 'Content-Security-Policy' in text, f'Missing CSP in {relative}'
             if path.suffix == '.js':
-                for imported in re.findall(r"from\s*['\"]([^'\"]+)['\"]", text):
-                    assert imported.startswith('./') and (path.parent / imported).is_file(), imported
+                for _, imported in MODULE_IMPORT.findall(text):
+                    target = (path.parent / unquote(urlsplit(imported).path)).resolve()
+                    assert imported.startswith('./') and target.is_relative_to(site), imported
+                    assert target.suffix == '.js' and target.is_file(), imported
         if path.suffix == '.zip':
             assert relative.parts[:2] == ('gallery', 'packs'), 'Unexpected ZIP in publish artifact'
             with ZipFile(path) as archive:
@@ -121,6 +143,7 @@ def main():
         for name in INSTALLER_ASSETS:
             shutil.copyfile(ROOT / name, staged / name)
         gallery.main(destination=staged / 'gallery')
+        version_assets(staged)
         validate_site(staged)
         destination = ROOT / '_site'
         if destination.exists():
