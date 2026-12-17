@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "id": "v1.0.8-dev",
-  "label": "KSE Touch 1.0.8-dev \u00b7 17 December 2026",
+  "id": "v1.0.9-dev",
+  "label": "KSE Touch 1.0.9-dev \u00b7 17 December 2026",
   "board": "tx16smk3",
-  "commit": "f3e2479e8ea01173ba48b59e585824febff2cd9a",
-  "releaseURL": "https://github.com/kylestacy2/KSE-Touch/releases/tag/v1.0.8-dev",
+  "commit": "f03b9df35579373bc99f39fb1bb7703b8bea3263",
+  "releaseURL": "https://github.com/kylestacy2/KSE-Touch/releases/tag/v1.0.9-dev",
   "zip": {
     "name": "EdgeTXKSE.zip",
-    "sha256": "46ea82df60264a99956c819656baef740880396780e452320a7f1aa3092a4cd5",
-    "size": 96798249
+    "sha256": "e770feab36d122dc5257a8a567a933cca4ef31f9fb4cd91e61cdd7b1d0446b2a",
+    "size": 96931286
   },
   "files": [
     {
@@ -1208,8 +1208,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/Hangar/swash_main.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/Hangar/swash_main.lua",
-      "sha256": "b172b5ab2d53c534c1f7f294673ceac77d95d32c13ddbd6fafdb7c28f3e695ff",
-      "size": 3290
+      "sha256": "e85df4352b1074fb72a20b75581edf045c9b1028a6edf8ba6d4f3757a61c6aa2",
+      "size": 4146
     },
     {
       "path": "SCRIPTS/RF2/LVGL/Hangar/themes.lua",
@@ -1262,8 +1262,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/hangarPage.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/hangarPage.lua",
-      "sha256": "c0f110ca3defaec8363f41d7b8845718c5e0df32b44c48a2b3ee7f3813abe4cb",
-      "size": 7470
+      "sha256": "31dffe678d884f3cfa597939b2d1aae55c4b6d6d212eaa20887e7f7d4e0499fa",
+      "size": 9891
     },
     {
       "path": "SCRIPTS/RF2/LVGL/hangarPlatinum.lua",
@@ -1364,8 +1364,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/touch.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/touch.lua",
-      "sha256": "60a49b726f411f302001489d88e8b70733920ebef3577d05b38cf5bce322c193",
-      "size": 14412
+      "sha256": "110e038c4d653bbef14f97a322c7c30cf8ad4f2412b0dda85f20b358d79b7f5d",
+      "size": 15013
     },
     {
       "path": "SCRIPTS/RF2/LVGL/waitMessage.lua",
@@ -2732,44 +2732,62 @@
     {
       "path": "WIDGETS/KSETouch/guide/dashboard-settings.png",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/dashboard-settings.png",
-      "sha256": "1f7d239a05b97a88fe62f3948980eb5ddb06a989f086ad7ef163bb9da9d036f9",
-      "size": 29370
+      "sha256": "4ae5c7b588f98b5d630026b884a408d4e3bb774159ed7476a8adcc548ce6d440",
+      "size": 30267
     },
     {
       "path": "WIDGETS/KSETouch/guide/dashboard.png",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/dashboard.png",
-      "sha256": "2277e74a4103552ae9d4fdf6174f2122ebac7b73adad302d171a6342146b4ba0",
-      "size": 42354
+      "sha256": "dcf68e9be39d226e3994a94baf879ea8763dee0372756f5e1d602332523f4d24",
+      "size": 53772
     },
     {
-      "path": "WIDGETS/KSETouch/guide/debrief.png",
-      "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/debrief.png",
-      "sha256": "318d1e85c51bc508b3beab884ade4a03c26310ee6227c57261363032dd36ddc0",
-      "size": 42320
+      "path": "WIDGETS/KSETouch/guide/heli-setup.png",
+      "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/heli-setup.png",
+      "sha256": "8a298f33e32f4c9945e9b66ae89cbd3ada8ab87f9d12f577191dc2c9148457c6",
+      "size": 31661
     },
     {
       "path": "WIDGETS/KSETouch/guide/keyboard.png",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/keyboard.png",
-      "sha256": "12244288fd85e4461f22e1573451bfaf52efc59ef777278a7dab596f3eee89e2",
-      "size": 22237
+      "sha256": "fbdfbef5a476820923f78ab90eaf29768a24b7533504e0cd03993266097e5692",
+      "size": 20720
     },
     {
       "path": "WIDGETS/KSETouch/guide/layout.png",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/layout.png",
-      "sha256": "ba5bf6b97de6b054bce92f5d3f36308595d613081a72d0ed3c19a2c0426f60a3",
-      "size": 32597
+      "sha256": "95f1f16ee39a16dcadb8093bce1ece936be2e75f9ce8e69b4920c5a1c0b639ad",
+      "size": 60024
+    },
+    {
+      "path": "WIDGETS/KSETouch/guide/overview.png",
+      "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/overview.png",
+      "sha256": "147b3e641c901310e0e8b466ffd6448d446b309a7faa881b94be6d129ea63880",
+      "size": 37495
+    },
+    {
+      "path": "WIDGETS/KSETouch/guide/rf-home.png",
+      "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/rf-home.png",
+      "sha256": "956058f1d8d64938130c47b9c2bd47164ee451cfe626d23a24d9fce9cd21c6f8",
+      "size": 33953
+    },
+    {
+      "path": "WIDGETS/KSETouch/guide/rf-wheel.png",
+      "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/rf-wheel.png",
+      "sha256": "926944e17a2ded439c17c22cf4a01de6421ff0460060712684466a55659c3b35",
+      "size": 31267
     },
     {
       "path": "WIDGETS/KSETouch/guide/sys-tiles.png",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/sys-tiles.png",
-      "sha256": "14e1ed651ec8081d4ef8fdf85acfdd23d059d49a1c58c9c87bb8aa424b177eac",
-      "size": 45435
+      "sha256": "5a8ae87a0c6a2573db0578fe0ac56f182818bd4c9631d86daa5220fd34e0d1a3",
+      "size": 41084
     },
     {
       "path": "WIDGETS/KSETouch/guide/tools.png",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/guide/tools.png",
-      "sha256": "a4f34edafa55b2278bf94549ea555f361d49089c08f976c04f5ae3f7be80a446",
-      "size": 29341
+      "sha256": "cdf6a8353a06e683b45185eac93a1cc2e2985c5429875f65731588df314d0c72",
+      "size": 39672
     },
     {
       "path": "WIDGETS/KSETouch/layoutEditor.lua",
@@ -2810,8 +2828,8 @@
   ],
   "firmware": {
     "archive": "EdgeTXKSE/Firmware/TX16S-MK3-MAX-2.12.1-KS.uf2",
-    "sha256": "daac617fc971742b1f1d6f50ac4c0bd2763aff5c8c42cb1bbc8caca165de1e44",
-    "size": 5825536
+    "sha256": "de8ea8d29a0809642e77c93ae5e8c3240c36414b98a07cdf5d2342f90cd74234",
+    "size": 5832704
   },
   "settings": {
     "path": "SCRIPTS/RF2/settings.lua",
