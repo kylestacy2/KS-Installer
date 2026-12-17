@@ -10,6 +10,8 @@ KSE Touch is a closed beta. Download `EdgeTXKSE.zip` from the private KSE-Touch 
 2. In bootloader mode, select the SD card and EDGETX_UF2 drive from the same radio and preview the changes.
 3. Save a backup (recommended) or confirm **Skip backup**, then choose **Install update**. The installer verifies the SD files before transferring firmware. Follow the reconnect instructions for final verification.
 
+The activity log shows how long the installer spends identifying the radio, listing SD files, checking firmware and verifying SD files. During each check it reuses the file handles from that directory listing and reads up to four small files at a time. Each new check opens files again. Large file contents and all writes are processed one at a time.
+
 Confirming **Skip backup** uses the preview already in this tab. It does not read either drive or create recovery files. **Install update** rechecks the selected drives, SD file list, program and settings checksums, and current firmware before writing. If you reselect either drive after skipping, preview the changes again.
 
 Selected artwork with the same filename replaces the SD copy. The backup includes those originals so the installer can restore them if an SD write fails before the firmware transfer. If you skip the backup, restoration is unavailable. If you resume a saved installation, its selected images must still match the gallery checksums recorded in the backup.

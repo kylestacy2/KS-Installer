@@ -84,7 +84,10 @@ const supported=()=>isSecureContext&&'showDirectoryPicker'in window&&'Decompress
 function log(text,error=false,fileListDiff){const at=new Date().toLocaleTimeString();activity.push({at,text,error,...(fileListDiff?{fileListDiff}: {})});const p=document.createElement('p');p.textContent=at+'  '+text;if(error)p.className='error';$('log').append(p);$('log').scrollTop=$('log').scrollHeight;}
 function message(text){$('message').textContent=text;$('message').hidden=false;clearTimeout(messageTimer);messageTimer=setTimeout(()=>$('message').hidden=true,15000);}
 function stage(title,detail){$('stage-title').textContent=title;$('stage-detail').textContent=detail;}
-function progress(n,total){$('progress').value=total?Math.round(n/total*100):0;}
+function progress(n,total){
+  const bar=$('progress'),value=total?Math.round(n/total*100):0;
+  if(bar.value!==value)bar.value=value;
+}
 function draw(){
   const active=busy,ready=!!files,canUse=demo||supported();
   const skipped=!!engine?.backupSkipped,prepared=backupReady||skipPrepared();
@@ -344,9 +347,19 @@ for(const kind of ['sd','boot','backup'])$('choose-'+kind).onclick=()=>chooseFol
 for(const kind of ['sd','boot'])$('reselect-'+kind).onclick=()=>chooseFolder(kind,'verify','reselect-'+kind);
 $('reconnected').onchange=()=>{clearManualRecovery();if($('reconnected').checked)revealStep='verify';draw();};
 $('scan').onclick=()=>action('Checking the radio…',async()=>{
+  if(engine?.journal)throw Error('An installation is already prepared.');
+  // A failed or cancelled rescan must not leave the old plan actionable.
+  clearPreview();
   if(!demo&&!(await boot.exists('INFO_UF2.TXT')))throw Error('Select the root of EDGETX_UF2.');
   if(artwork.length){stage('Downloading and checking selected images…','All selected images are checked before any radio files are changed.');artworkFiles=await loadArtwork(artwork,{cancel:()=>cancel,progress});log(artwork.length+' selected artwork files downloaded and checksummed.');}
-  const summary=await getEngine().scan();scanned=true;backupReady=sdReady=complete=false;
+  let phase,started;
+  function onStage(title){
+    const now=performance.now();
+    if(phase)log(phase+' took '+((now-started)/1000).toFixed(1)+' seconds.');
+    phase=title;started=now;
+    if(title){progress(0,1);stage(title+'…','Keep the radio connected. This check only reads files.');}
+  }
+  const summary=await getEngine().scan({onStage});onStage();scanned=true;
   $('plan').hidden=false;$('plan-summary').textContent=summary.operations.length+' file changes · '+summary.files+' existing files · '+(summary.bytes/1048576).toFixed(1)+' MB of SD files to back up';
   $('plan-files').replaceChildren();for(const op of summary.operations){const li=document.createElement('li');li.textContent=op.operation.toUpperCase()+'  '+op.path;$('plan-files').append(li);}
   $('plan-notes').replaceChildren();for(const text of summary.notes){const p=document.createElement('p');p.textContent=text;$('plan-notes').append(p);}

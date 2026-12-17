@@ -135,6 +135,19 @@ test('failed selected-image download blocks backup and flashing until retried or
   assert.match(f.nodes.message.textContent,/Cannot download/);assert(f.nodes.backup.disabled);assert(f.nodes.install.disabled);assert.equal(f.engine,null);
   f.imageFailure=false;await f.click('scan');assert.equal(f.engine.sd.writes.length,0);assert(!f.nodes.backup.disabled);
 });
+test('a failed rescan cannot reuse the previous plan and a retry records scan timings',async()=>{
+  const f=await setup(),n=f.nodes;
+  await f.click('add-all-artwork');await f.click('scan');
+  assert(!n.plan.hidden&&!n.backup.disabled);
+  f.imageFailure=true;await f.click('scan');
+  assert(n.plan.hidden&&n.backup.disabled&&n['skip-backup'].disabled&&n.install.disabled);
+  f.imageFailure=false;await f.click('scan');
+  assert(!n.plan.hidden&&!n.backup.disabled);
+  const messages=n.log.children.map(p=>p.textContent).join('\n');
+  assert.match(messages,/Listing SD files took [\d.]+ seconds/);
+  assert.match(messages,/Reading and checking current firmware took [\d.]+ seconds/);
+  assert.match(messages,/Checking SD file sizes and checksums took [\d.]+ seconds/);
+});
 test('skipped backup still includes selected images in installation and final checks',async()=>{
   const f=await setup();await f.click('choose-artwork');f.select(2);await f.click('scan');await f.click('skip-backup');await f.click('confirm-skip-backup');
   assert(f.nodes['clear-artwork'].disabled&&f.nodes['add-all-artwork'].disabled);await f.click('install');assert.equal(f.engine.backup.writes.length,0);

@@ -125,29 +125,54 @@ export async function readRadioSettings(sd){
   check(/^board:\s*["']?tx16smk3["']?\s*$/im.test(utf8.decode(radio)),'Select the root of an existing MK3 radio SD card.');
   return radio;
 }
-export async function identify(sd,boot){
+export async function identify(sd,boot,{cancel,onStage}={}){
   const info=utf8.decode(await boot.read('INFO_UF2.TXT'));
   check(/^Board-ID:\s*tx16smk3\s*$/im.test(info),'Select the TX16S MK3 / MK3 MAX bootloader drive.');
   const radio=await readRadioSettings(sd);
-  const names=await sd.list();
+  onStage?.('Listing SD files');
+  const names=await sd.list({cancel});
+  check(!cancel?.(),'Cancelled before completing the scan.');
   check(names.some(p=>/^MODELS\/[^/]+\.yml$/i.test(p)),'This folder has no EdgeTX models. Choose the SD card root.');
+  onStage?.('Reading and checking current firmware');
   const firmware=await boot.read('CURRENT.UF2');parseUF2(firmware);
   return {board:'tx16smk3',radioHash:await sha256(radio),firmwareHash:await sha256(firmware),firmware,info:encode(info),names};
 }
 // Fingerprint the same files at preview and immediately before writing.
 // Untouched bulk media/logs only need their paths and sizes until backup.
 const checkpointFile=(key,targets)=>!/^(?:images|sounds|logs)\//.test(key)||targets.has(key);
-export async function previewInventory(fs,manifest,{names,progress=()=>{},cancel=()=>false}={}){
-  names=names||await fs.list();pathIndex(names);const result={},targets=new Set([...manifest.files.map(f=>pathKey(f.path)),pathKey(manifest.settings.path)]);let total=0;
-  for(let i=0;i<names.length;i++){
-    check(!cancel(),'Cancelled before completing the preview.');const path=safePath(names[i]);
-    const key=pathKey(path),hash=checkpointFile(key,targets)||(key.endsWith('.luac')&&targets.has(key.slice(0,-1)));
-    if(hash){const bytes=await fs.read(path);result[path]={sha256:await sha256(bytes),size:bytes.length};}
-    else result[path]={size:(await fs.stat(path)).size};
-    const size=result[path].size;
-    check(Number.isSafeInteger(size)&&size>=0&&size<=256*1024*1024,'File exceeds the prototype backup limit (256 MB) or has an invalid size: '+path);
-    total+=size;check(total<=32*1024**3,'Backup exceeds the 32 GB prototype limit.');progress(i+1,names.length,path);
+async function fingerprint(fs,path){
+  if(fs.fingerprint)return fs.fingerprint(path);
+  const bytes=await fs.read(path);
+  return {sha256:await sha256(bytes),size:bytes.length};
+}
+// Only read-only checks may overlap. Drain a failed batch before returning
+// control to the installer (especially before any rollback or drive change).
+async function checkFiles(items,inspect,accept,cancel){
+  const width=4;
+  for(let start=0;start<items.length;start+=width){
+    check(!cancel?.(),'Cancelled before completing the preview.');
+    const batch=items.slice(start,start+width);
+    const results=await Promise.allSettled(batch.map(inspect));
+    for(let i=0;i<results.length;i++){
+      const result=results[i];
+      if(result.status==='rejected')throw result.reason;
+      check(!cancel?.(),'Cancelled before completing the preview.');
+      accept(batch[i],result.value,start+i+1);
+    }
   }
+  check(!cancel?.(),'Cancelled before completing the preview.');
+}
+export async function previewInventory(fs,manifest,{names,progress=()=>{},cancel=()=>false}={}){
+  names=names||await fs.list({cancel});pathIndex(names);const result={},targets=new Set([...manifest.files.map(f=>pathKey(f.path)),pathKey(manifest.settings.path)]);let total=0;
+  await checkFiles(names,async path=>{
+    const key=pathKey(path),hash=checkpointFile(key,targets)||(key.endsWith('.luac')&&targets.has(key.slice(0,-1)));
+    return hash?fingerprint(fs,path):{size:(await fs.stat(path)).size};
+  },(path,entry,done)=>{
+    const size=entry.size;
+    check(Number.isSafeInteger(size)&&size>=0&&size<=256*1024*1024,'File exceeds the prototype backup limit (256 MB) or has an invalid size: '+path);
+    total+=size;check(total<=32*1024**3,'Backup exceeds the 32 GB prototype limit.');
+    result[path]=entry;progress(done,names.length,path);
+  },cancel);
   return result;
 }
 export async function inventory(fs,progress=()=>{},cancel=()=>false){
@@ -192,11 +217,13 @@ export function buildPlan(manifest,before,{replaceAssets=[]}={}){
   return {operations:plan.sort((a,b)=>a.path.localeCompare(b.path)),notes:[...new Set(notes)]};
 }
 export async function verifyInventory(fs,expected,progress=()=>{},include=()=>true){
-  const names=await fs.list(),index=checkFileList(names,Object.keys(expected));
+  const reader=fs.readPass?.()??fs;
+  const names=await reader.list(),index=checkFileList(names,Object.keys(expected));
   const selected=names.filter(include);
-  for(let i=0;i<selected.length;i++){
-    const p=selected[i];check(await sha256(await fs.read(p))===expected[index.get(pathKey(p))].sha256,'File changed or failed verification: '+p);progress(i+1,selected.length,p);
-  }
+  await checkFiles(selected,p=>fingerprint(reader,p),(p,entry,done)=>{
+    check(entry.sha256===expected[index.get(pathKey(p))].sha256,'File changed or failed verification: '+p);
+    progress(done,selected.length,p);
+  });
 }
 export function expectedAfter(before,operations){
   const after=structuredClone(before),index=pathIndex(Object.keys(before));
@@ -244,11 +271,14 @@ export class Installer {
     const operations=new Set((this.journal?.operations||[]).map(op=>pathKey(op.path)));
     return verifyInventory(this.sd,expected,this.progress,p=>this.checkpointIncludes(p,operations));
   }
-  async scan(){return this.lock(async()=>{
+  async scan({onStage}={}){return this.lock(async()=>{
     this.preview=this.before=this.plan=this.identity=this.journal=null;
     this.#unbackedJournal=this.#originalFirmware=null;
-    this.identity=await identify(this.sd,this.boot);
-    const preview=await previewInventory(this.sd,this.installManifest,{names:this.identity.names,progress:this.progress,cancel:this.cancel});
+    const reader=this.sd.readPass?.()??this.sd;
+    onStage?.('Identifying the radio');
+    this.identity=await identify(reader,this.boot,{cancel:this.cancel,onStage});
+    onStage?.('Checking SD file sizes and checksums');
+    const preview=await previewInventory(reader,this.installManifest,{names:this.identity.names,progress:this.progress,cancel:this.cancel});
     const radioPath=Object.keys(preview).find(p=>p.toLowerCase()==='radio/radio.yml');
     check(preview[radioPath]?.sha256===this.identity.radioHash,'Radio settings changed during the preview. Scan again.');
     const plan=this.makePlan(preview);
@@ -281,14 +311,15 @@ export class Installer {
     check(this.preview&&this.identity&&this.plan,'Scan the radio first.');check(this.backup,'Choose a backup folder.');
     check(!(await this.backup.list()).length,'Choose an empty backup folder.');
     this.before=this.journal=null;
-    const identity=await identify(this.sd,this.boot);
+    const reader=this.sd.readPass?.()??this.sd;
+    const identity=await identify(reader,this.boot,{cancel:this.cancel});
     check(identity.radioHash===this.identity.radioHash&&identity.firmwareHash===this.identity.firmwareHash,'The selected radio changed. Scan again.');
     const names=Object.keys(this.preview),before={};
     checkFileList(identity.names,names);
     this.status('Backing up and checking every SD file…','This process can take 10–20 minutes, depending on how much data is on your radio’s SD card. Keep the radio connected while every file is backed up and checked.');
     await writeVerified(this.backup,'CURRENT.UF2',identity.firmware);await writeVerified(this.backup,'INFO_UF2.TXT',identity.info);
     for(let i=0;i<names.length;i++){
-      check(!this.cancel(),'Backup cancelled. Radio unchanged. Choose a new empty backup folder to retry.');const p=names[i],bytes=await this.sd.read(p);
+      check(!this.cancel(),'Backup cancelled. Radio unchanged. Choose a new empty backup folder to retry.');const p=names[i],bytes=await reader.read(p);
       const hash=await sha256(bytes),preview=this.preview[p];
       check(bytes.length===preview.size&&(!preview.sha256||hash===preview.sha256),'File changed since preview or during backup: '+p);
       before[p]={sha256:hash,size:bytes.length};
@@ -462,12 +493,14 @@ export class Installer {
     const selected=new Set(this.#artwork.map(f=>pathKey(f.path)));
     const targets=this.installManifest.files.filter(f=>!preservedElrs(f.path,hasElrs)&&(!preservedAsset(f.path,existing)||selected.has(pathKey(f.path))));
     if(this.journal.operations.some(op=>pathKey(op.path)===pathKey(this.manifest.settings.path)&&op.after!==null))targets.push(this.manifest.settings);
-    for(let i=0;i<targets.length;i++){
-      const f=targets[i];let bytes;
-      try{bytes=await this.sd.read(existing.get(pathKey(f.path))||safePath(f.path));}catch(error){throw Error('Cannot read installed file '+f.path+': '+error.message);}
-      check(await sha256(bytes)===f.sha256,'Installed file differs from the release: '+f.path);
-      this.progress(i+1,targets.length,f.path);
-    }
+    const reader=this.sd.readPass?.()??this.sd;
+    await checkFiles(targets,async f=>{
+      try{return await fingerprint(reader,existing.get(pathKey(f.path))||safePath(f.path));}
+      catch(error){throw Error('Cannot read installed file '+f.path+': '+error.message);}
+    },(f,entry,done)=>{
+      check(entry.sha256===f.sha256,'Installed file differs from the release: '+f.path);
+      this.progress(done,targets.length,f.path);
+    });
     return targets.length;
   }
   async verifyFinal({reconnected=false}={}){return this.lock(async()=>{
