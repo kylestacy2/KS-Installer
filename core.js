@@ -83,11 +83,15 @@ export function verifyFirmware(current,previous,target){
   for(let address=0x08000000;address<0x08010000;address+=256)check(equal(actual.get(address).data,before.get(address).data),'Bootloader differs from the backup.');
   return {applicationBlocks:app,preservedBootloaderBlocks:256};
 }
+export async function readRadioSettings(sd){
+  const radio=await sd.read('RADIO/radio.yml');
+  check(/^board:\s*["']?tx16smk3["']?\s*$/im.test(utf8.decode(radio)),'Select the root of an existing MK3 radio SD card.');
+  return radio;
+}
 export async function identify(sd,boot){
   const info=utf8.decode(await boot.read('INFO_UF2.TXT'));
   check(/^Board-ID:\s*tx16smk3\s*$/im.test(info),'Select the TX16S MK3 / MK3 MAX bootloader drive.');
-  const radio=await sd.read('RADIO/radio.yml');
-  check(/^board:\s*["']?tx16smk3["']?\s*$/im.test(utf8.decode(radio)),'Select the root of an existing MK3 radio SD card.');
+  const radio=await readRadioSettings(sd);
   const names=await sd.list();
   check(names.some(p=>/^MODELS\/[^/]+\.yml$/i.test(p)),'This folder has no EdgeTX models. Choose the SD card root.');
   const firmware=await boot.read('CURRENT.UF2');parseUF2(firmware);
@@ -162,7 +166,7 @@ export function expectedAfter(before,operations){
   for(const op of operations){const key=pathKey(op.path),path=index.get(key)||op.path;if(op.after===null){delete after[path];index.delete(key);}else{after[path]={sha256:op.after};index.set(key,path);}}
   return after;
 }
-export async function writeVerified(fs,path,bytes){await fs.write(path,bytes);check(await sha256(await fs.read(path))===await sha256(bytes),'Write verification failed: '+path);}
+export async function writeVerified(fs,path,bytes,onCreate){await fs.write(path,bytes,onCreate);check(await sha256(await fs.read(path))===await sha256(bytes),'Write verification failed: '+path);}
 export class Installer {
   #unbackedJournal=null;
   #originalFirmware=null;
@@ -315,7 +319,14 @@ export class Installer {
       for(let i=0;i<this.journal.operations.length;i++){
         check(!this.cancel(),'Installation cancelled.');const op=this.journal.operations[i];
         this.journal.touched.push(op.path);await this.record(); // Intent persisted before changing a radio file.
-        if(op.after)await writeVerified(this.sd,op.path,this.files.get(this.releaseFile(op.path).path));else await this.sd.remove(op.path);
+        if(op.after){
+          const onCreate=op.before===null ? async modified=>{
+            this.journal.creating={path:op.path,modified};
+            await this.record();
+          } : undefined;
+          await writeVerified(this.sd,op.path,this.files.get(this.releaseFile(op.path).path),onCreate);
+          delete this.journal.creating;
+        }else await this.sd.remove(op.path);
         this.progress(i+1,this.journal.operations.length,op.path);
       }
       await this.checkpoint(expectedAfter(this.journal.before,this.journal.operations));
@@ -339,6 +350,16 @@ export class Installer {
     // A completed journal must never take ownership of a later user edit.
     if(this.journal.phase==='restored')return this.journal;
     const currentHash=async path=>await this.sd.exists(path)?sha256(await this.sd.read(path)):null;
+    // Only the interrupted creation at the end of this journal can own a
+    // placeholder. Check it again immediately before removing it on retry.
+    const placeholder=this.journal.creating;
+    const matchesTarget=async(op,hash)=>{
+      if(hash===op.after)return true;
+      if(op.before!==null||!op.after||!hash||placeholder?.path!==op.path||
+         this.journal.touched.at(-1)!==op.path||!Number.isSafeInteger(placeholder.modified))return false;
+      const file=await this.sd.blob(op.path);
+      return file.size===0 && file.lastModified===placeholder.modified;
+    };
     const pending=[];
     // Validate *every* target and backup before touching any SD content.
     for(const path of this.journal.touched){
@@ -346,7 +367,7 @@ export class Installer {
       if(op.before)check(await sha256(await this.backup.read('SD/'+path))===op.before,'Backup is damaged: '+path);
       const current=await currentHash(path);
       if(current===op.before)continue;
-      check(current===op.after,'Restore conflict. Preserve and review the changed file before retrying: '+path);
+      check(await matchesTarget(op,current),'Restore conflict. Preserve and review the changed file before retrying: '+path);
       pending.push(op);
     }
     this.journal.phase='restoring';await this.record();
@@ -354,7 +375,7 @@ export class Installer {
       const path=op.path;
       const original=op.before?await this.backup.read('SD/'+path):null;
       if(original)check(await sha256(original)===op.before,'Backup is damaged: '+path);
-      check(await currentHash(path)===op.after,'Restore conflict. File changed during recovery: '+path);
+      check(await matchesTarget(op,await currentHash(path)),'Restore conflict. File changed during recovery: '+path);
       if(original)await writeVerified(this.sd,path,original);else await this.sd.remove(path);
     }
     await verifyInventory(this.sd,this.journal.before,this.progress);this.journal.phase='restored';await this.record();return this.journal;

@@ -115,13 +115,17 @@ function draw(){
   $('recovery-instructions').hidden=skipped;
   $('install').textContent=sdReady&&!pending&&!complete?'Continue update':'Install update';$('next-steps').hidden=!complete;
   const artworkLocked=active||!!engine?.journal;
+  const allSelected=artworkIds.size>0&&artworkIds.size===artworkCatalog?.length;
   $('choose-artwork').disabled=!ready||!canUse||artworkLocked;
+  $('add-all-artwork').disabled=$('choose-artwork').disabled||allSelected;
   $('continue-artwork').disabled=artworkLocked||!ready;
   $('continue-artwork').textContent=artwork.length?'Continue with selected images':'Continue without extra images';
   $('clear-artwork').disabled=artworkLocked||!artwork.length;
   $('artwork-search').disabled=active;$('artwork-category').disabled=active;
   for(const {input} of artworkControls){input.disabled=artworkLocked;input.checked=artworkIds.has(input.value);}
-  $('artwork-summary').textContent=artwork.length?artwork.length+' image'+(artwork.length===1?'':'s')+' selected · '+(artwork.reduce((n,f)=>n+f.size,0)/1048576).toFixed(1)+' MB':'No extra images selected';
+  // A startup screen can also be listed as a wallpaper at the same SD path.
+  const fileCount=artworkIds.size!==artwork.length?artwork.length+' file'+(artwork.length===1?'':'s')+' · ':'';
+  $('artwork-summary').textContent=artwork.length?(allSelected?'All ':'')+artworkIds.size+' image'+(artworkIds.size===1?'':'s')+' selected · '+fileCount+(artwork.reduce((n,f)=>n+f.size,0)/1048576).toFixed(1)+' MB':'No extra images selected';
   $('artwork-lock-note').hidden=!engine?.journal;
   if(engine?.journal)$('step-artwork').open=false;
   $('artwork-selection').replaceChildren();for(const item of artwork){const li=document.createElement('li');li.textContent=item.title+' → /'+item.path;$('artwork-selection').append(li);}
@@ -149,14 +153,19 @@ function getEngine(){
   if(!engine)engine=new Installer({manifest:release,files:payload,sd,boot,backup,artwork,progress,cancel:()=>cancel,status:(title,detail)=>{stage(title,detail);draw();}});
   Object.assign(engine,{sd,boot,backup,files:payload,manifest:release});return engine;
 }
-function resetArtwork(){artwork=[];artworkIds=new Set();artworkFiles=new Map();}
+function resetArtwork(){
+  artwork=[];artworkIds=new Set();artworkFiles=new Map();artworkCatalog=null;artworkControls=[];
+  $('artwork-panel').hidden=true;$('artwork-grid').replaceChildren();
+}
+function applyArtwork(ids){
+  const chosen=selectArtwork(release,artworkCatalog.filter(item=>ids.has(item.id)));
+  artwork=chosen;artworkIds=ids;artworkFiles=new Map();clearPreview();
+  stage('Artwork selection updated.','Continue to check the radio before backup. Selected images copy with the SD files.');
+}
 function changeArtwork(ids){
   if(busy||engine?.journal)return;
-  try{
-    const chosen=selectArtwork(release,artworkCatalog.filter(item=>ids.has(item.id)));
-    artwork=chosen;artworkIds=ids;artworkFiles=new Map();clearPreview();
-    stage('Artwork selection updated.','Check the radio again before preparing your backup. Selected images copy with the SD files.');draw();
-  }catch(error){message(error.message);draw();}
+  try{applyArtwork(ids);}catch(error){message(error.message);}
+  draw();
 }
 function filterArtwork(){
   const query=$('artwork-search').value.trim().toLowerCase(),group=$('artwork-category').value;
@@ -176,10 +185,24 @@ function renderArtwork(){
   }
   filterArtwork();
 }
-$('choose-artwork').onclick=()=>action('Loading the artwork collection…',async()=>{
-  artworkCatalog=await loadCatalog();renderArtwork();$('artwork-panel').hidden=false;$('step-artwork').open=true;
-  stage('Choose your artwork.','Select any images you want, or continue with none. Your selections will copy before the firmware.');
-},'artwork');
+function openArtwork(addAll){
+  if($(addAll?'add-all-artwork':'choose-artwork').disabled)return;
+  return action('Loading the artwork collection…',async()=>{
+    const catalog=artworkCatalog??await loadCatalog();
+    if(cancel)throw Error('Artwork selection cancelled. No radio files changed.');
+    if(!catalog.length)throw Error('The artwork collection is empty. Retry or continue without images.');
+    artworkCatalog=catalog;
+    if(addAll){
+      // Select the complete catalog without loading the thumbnail grid.
+      applyArtwork(new Set(catalog.map(item=>item.id)));
+      return;
+    }
+    renderArtwork();$('artwork-panel').hidden=false;$('step-artwork').open=true;
+    stage('Choose your artwork.','Select any images you want, or continue with none. Your selections will copy before the firmware.');
+  },'artwork');
+}
+$('choose-artwork').onclick=()=>openArtwork(false);
+$('add-all-artwork').onclick=()=>openArtwork(true);
 $('clear-artwork').onclick=()=>changeArtwork(new Set());
 $('continue-artwork').onclick=()=>{if(busy||$('continue-artwork').disabled)return;$('step-artwork').open=false;showStep('radio');};
 $('artwork-search').oninput=filterArtwork;$('artwork-category').onchange=filterArtwork;

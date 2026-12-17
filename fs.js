@@ -27,17 +27,25 @@ export class BrowserFS {
   async stat(path){const f=await(await this.file(path)).getFile();return {size:f.size};}
   async blob(path){return (await this.file(path)).getFile();}
   async exists(path){try{await this.file(path);return true;}catch(e){if(e.name==='NotFoundError')return false;throw e;}}
-  async openWriter(path){
+  async openWriter(path,onCreate){
     if(this.readOnly)throw Error('Firmware drive is read-only except for the dedicated UF2 copy step');
-    return (await this.file(path,true)).createWritable();
+    if(onCreate && await this.exists(path))throw Error('New file already exists: '+path);
+    const handle=await this.file(path,true);
+    if(onCreate){
+      // getFileHandle creates an empty entry even if createWritable fails.
+      const file=await handle.getFile();
+      if(file.size!==0)throw Error('File changed during creation: '+path);
+      await onCreate(file.lastModified);
+    }
+    return handle.createWritable();
   }
   async copyFirmware(bytes,progress){
     if(!this.readOnly)throw Error('Choose the dedicated firmware drive for UF2 copying');
     // Fixed filename only. Generic writes and deletion remain prohibited.
     await transferUF2(async()=> (await this.file(UF2_FILENAME,true)).createWritable(),bytes,progress);
   }
-  async write(path,bytes){
-    const stream=await this.openWriter(path);
+  async write(path,bytes,onCreate){
+    const stream=await this.openWriter(path,onCreate);
     try{await stream.write(bytes);await stream.close();}catch(e){await stream.abort().catch(()=>{});throw e;}
   }
   async remove(path){

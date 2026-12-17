@@ -14,7 +14,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 INSTALLER_ASSETS = {
     '.nojekyll', 'index.html', 'styles.css', 'site-nav.css', 'app.js',
-    'core.js', 'fs.js', 'zip.js', 'backup-zip.js', 'demo.js', 'release.json', 'artwork.js',
+    'core.js', 'fs.js', 'zip.js', 'backup-zip.js', 'demo.js', 'release.json', 'artwork.js', 'gallery-radio.js',
 }
 GALLERY_FOLDERS = {'wallpapers', 'model-images', 'startup-screens', 'preview', 'thumbnails', 'packs', 'tiles'}
 

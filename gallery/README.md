@@ -4,6 +4,12 @@
 
 Select an image to preview it on the 800 × 480 KSE Touch dashboard in Transparent mode. Try different model and wallpaper combinations using the selector below the screen. Splash screens also have an **At startup** view. The preview uses the electric dashboard layout with sample telemetry.
 
+## Add all to radio
+
+In desktop Chrome or Edge, connect the radio over USB and choose **Add all to radio**. Select the SD card root containing `RADIO` and `MODELS`. Leave the card connected until verification finishes. The gallery creates missing directories, skips identical images and writes shared wallpaper and startup files once. A different file with the same name stays in place. The gallery lists the new image’s alternate name after copying. If interrupted, reconnect and run **Add all to radio** again.
+
+This action leaves firmware and appearance settings alone. When installing a firmware update, **Make it yours → Add all** in the installer includes the same collections in the normal preview, backup and verification process. The installer can replace same-named files.
+
 | Collection | Files to copy onto the radio |
 | --- | --- |
 | [Model images](model-images/) | Full-size aircraft PNGs in `/IMAGES/`. Match the filename to the aircraft name for KSE Touch's automatic lookup. |
