@@ -1,21 +1,21 @@
 {
   "schema": 1,
-  "id": "v1.0.12-dev",
-  "label": "KSE Touch 1.0.12-dev \u00b7 18 December 2026",
+  "id": "v1.0.14-dev",
+  "label": "KSE Touch 1.0.14-dev \u00b7 18 December 2026",
   "board": "tx16smk3",
-  "commit": "343925856e96bbce9ec5e28eaf286df081d91215",
-  "releaseURL": "https://github.com/kylestacy2/KSE-Touch/releases/tag/v1.0.12-dev",
+  "commit": "8a435ae5b2b91e03dbad3b7f7de22f9311d8716a",
+  "releaseURL": "https://github.com/kylestacy2/KSE-Touch/releases/tag/v1.0.14-dev",
   "zip": {
     "name": "EdgeTXKSE.zip",
-    "sha256": "c78114ecdc1f7d48ba73d6d7e960c01b46b7b37f428717cdd7aaec43c454a278",
-    "size": 97164803
+    "sha256": "f2d1dca6cfcac0450797acb9dc63a5e1fcf411e47a14f862d06c0011009c5b74",
+    "size": 97184338
   },
   "files": [
     {
       "path": "IMAGES/EdgeTXKSE-README.txt",
       "archive": "EdgeTXKSE/SD-CARD/IMAGES/EdgeTXKSE-README.txt",
-      "sha256": "339d67522216097016292e27644c17d4abc58e7f605a96b63e3ca30f69c4db6b",
-      "size": 305
+      "sha256": "64f5f53d9f731bcb8065f9e1a099d8802a764a10ecffd70fa4b9f1451c26fd6e",
+      "size": 435
     },
     {
       "path": "IMAGES/Wallpapers/KSE Dark.png",
@@ -52,6 +52,12 @@
       "archive": "EdgeTXKSE/SD-CARD/IMAGES/Wallpapers/splash2.png",
       "sha256": "b3a66d27e6e752f70e091cd2736b54527c636ee10ba6c5205339923c5d380b96",
       "size": 383541
+    },
+    {
+      "path": "IMAGES/default.png",
+      "archive": "EdgeTXKSE/SD-CARD/IMAGES/default.png",
+      "sha256": "f1a468a688d11c598778151352c0e8a3717016a747343913d06e616c48360868",
+      "size": 5963
     },
     {
       "path": "IMAGES/splash-canada.png",
@@ -172,12 +178,6 @@
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/F/incMax.lua",
       "sha256": "4585f38a52b1b474bdac02d3bfe714c8fe9992f9b707a055a9034a0b40155812",
       "size": 106
-    },
-    {
-      "path": "SCRIPTS/RF2/F/logDownload.lua",
-      "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/F/logDownload.lua",
-      "sha256": "d323d424f5d2af5f4f903949b6272072d249fbc7d5f5b647854a81d225571f46",
-      "size": 9523
     },
     {
       "path": "SCRIPTS/RF2/F/modelPreferences.lua",
@@ -962,8 +962,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/480x320/README.txt",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/480x320/README.txt",
-      "sha256": "23226259de67512448a08250be74c8d7ba85cb7d511f880b922cd745718bec57",
-      "size": 1325
+      "sha256": "e3bbcadf03f347bc557269e65d31573813b62a4a1e44f401f1b0c9657df34d58",
+      "size": 1120
     },
     {
       "path": "SCRIPTS/RF2/LVGL/480x320/form.lua",
@@ -980,8 +980,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/480x320/mainMenu.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/480x320/mainMenu.lua",
-      "sha256": "e34572dc12bd43b23863aabaccaf50e2da0b84cc7952f9caaf30ca5c812bc606",
-      "size": 7480
+      "sha256": "9e8a6b6fdfd76ca1240fed4c55660d0da220c4ef6a23a99e13eb1b88399a24f8",
+      "size": 6966
     },
     {
       "path": "SCRIPTS/RF2/LVGL/480x320/page.lua",
@@ -1232,8 +1232,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/battery.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/battery.lua",
-      "sha256": "393716b8498a1f021aa5be29c39732b2f080220ebac47f9de3db87baf2a23c4f",
-      "size": 2535
+      "sha256": "1c2ea1abe40ca075c0afb6cf2f536844dbbaa35e97e637d49b71a9ea3be70988",
+      "size": 2689
     },
     {
       "path": "SCRIPTS/RF2/LVGL/columns.lua",
@@ -1262,14 +1262,14 @@
     {
       "path": "SCRIPTS/RF2/LVGL/hangarHome.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/hangarHome.lua",
-      "sha256": "1bea79dec7fc85a9140c80c9fae6fa387af963d567c39f04ee63c170c427d6ac",
-      "size": 7506
+      "sha256": "97b2485ba12e11547d0ec67663d0e1c896350f61c8de10223e765799a0693d7d",
+      "size": 7415
     },
     {
       "path": "SCRIPTS/RF2/LVGL/hangarPage.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/hangarPage.lua",
-      "sha256": "4560004f85e8f8401b647ddc995d6a2d5d1452c3e47491fa5edae908d7dde806",
-      "size": 10001
+      "sha256": "6c30b1174e13cd0e37287ecf394a9ee8eb6daed501aaa03423d2b136e6958979",
+      "size": 11217
     },
     {
       "path": "SCRIPTS/RF2/LVGL/hangarPlatinum.lua",
@@ -1280,8 +1280,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/hangarWidgets.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/hangarWidgets.lua",
-      "sha256": "6fcb186453866b4600698e6664ce68c3fc2e506e07416037efc270f4defd6394",
-      "size": 4210
+      "sha256": "95c79ce3f724867f4b3ebdd235693c7c65f3651c9b8ad8fd9feda6780bc707db",
+      "size": 4396
     },
     {
       "path": "SCRIPTS/RF2/LVGL/hangarWorkflow.lua",
@@ -1304,8 +1304,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/mainMenu.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/mainMenu.lua",
-      "sha256": "291217ec46a708517b35bb584206a33bd19f41751b418063f1f1594f18a5d7fe",
-      "size": 8030
+      "sha256": "b4195e0a8a148e54036b786cec4c75cc1a8aee1547ae73f04957c5266cdc6307",
+      "size": 7502
     },
     {
       "path": "SCRIPTS/RF2/LVGL/messageBox.lua",
@@ -1370,8 +1370,8 @@
     {
       "path": "SCRIPTS/RF2/LVGL/touch.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/LVGL/touch.lua",
-      "sha256": "a4e649afff861960455f91563b674ad19124b4ffdb5a59f63c937da68e901f1e",
-      "size": 20045
+      "sha256": "01b4449ca7a1b3fe7b77d71e1eccd46404feaef23df201751042e2677e62fb7c",
+      "size": 20853
     },
     {
       "path": "SCRIPTS/RF2/LVGL/waitMessage.lua",
@@ -1430,8 +1430,8 @@
     {
       "path": "SCRIPTS/RF2/MSP/common.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/common.lua",
-      "sha256": "610ed5bcdcfdcfe88ed8a7f7d02f11af5c80beb389a8b5b71d05f578bb99b029",
-      "size": 8789
+      "sha256": "dceab78feae07e2b43c52dd5f8fc0e4dae0749347ab5e8031a63963dca5a68ae",
+      "size": 9095
     },
     {
       "path": "SCRIPTS/RF2/MSP/crsf.lua",
@@ -1484,8 +1484,8 @@
     {
       "path": "SCRIPTS/RF2/MSP/mspDataflash.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspDataflash.lua",
-      "sha256": "faaf27163e32852e565b486402e6d3cdc8e9adbb2ca3347afeac335c4c6db033",
-      "size": 2143
+      "sha256": "96fde04920f220c21ad8b09cf807b65d13c2664035aa40d3e4434981b8e6aa66",
+      "size": 2450
     },
     {
       "path": "SCRIPTS/RF2/MSP/mspEsc4wif.lua",
@@ -1640,8 +1640,8 @@
     {
       "path": "SCRIPTS/RF2/MSP/mspQueue.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/mspQueue.lua",
-      "sha256": "9b7ecc70d4ade68918ea98a1d60974201b94db2ec65df0834cc6977704ab57f6",
-      "size": 42240
+      "sha256": "f09893797e9dbc9d3691a46d9bdbb18777b2f5f42826ab043a52a58d30ee0e1e",
+      "size": 41731
     },
     {
       "path": "SCRIPTS/RF2/MSP/mspRcConfig.lua",
@@ -1718,8 +1718,8 @@
     {
       "path": "SCRIPTS/RF2/MSP/simulator.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/MSP/simulator.lua",
-      "sha256": "3d67587003d7a6ec7fb0bc4fbc77e1130e161e059a699449f95ebb7ad302a135",
-      "size": 5677
+      "sha256": "e6a6d83ba9bc485cf422d9a634049d6b87d92ffb10088391e3759026245901e6",
+      "size": 5602
     },
     {
       "path": "SCRIPTS/RF2/MSP/simulatorData.lua",
@@ -1844,8 +1844,8 @@
     {
       "path": "SCRIPTS/RF2/PAGES/hangarSettings.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/PAGES/hangarSettings.lua",
-      "sha256": "c6e6952d7784828ccff488be1677923160e2300ad246b7ad36f1c66ea4211c35",
-      "size": 3051
+      "sha256": "ac0a76f47059bbe7aff5501981ce37c032648fc8ded66975b3ba4b0be27d72cf",
+      "size": 3555
     },
     {
       "path": "SCRIPTS/RF2/PAGES/helpers/batSwitcher.lua",
@@ -2000,8 +2000,8 @@
     {
       "path": "SCRIPTS/RF2/PAGES/status.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/PAGES/status.lua",
-      "sha256": "525d175af9b810211a9a172058e0c1fddf2047e73137ce677a322d96b69b0b2e",
-      "size": 6841
+      "sha256": "d15bf6d11c2de9381f4903385fc401a0e5951111a4ce462c254263285c682275",
+      "size": 6027
     },
     {
       "path": "SCRIPTS/RF2/PAGES/swash_trim.lua",
@@ -2360,14 +2360,14 @@
     {
       "path": "SCRIPTS/RF2/background.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/background.lua",
-      "sha256": "f0a9ebfb7b23457cbefe247f1636409a9e6183d8a3d547d7d785276823344826",
-      "size": 9010
+      "sha256": "f7f7f8b9d16d4385f70d2e8ebd8e710b2593e173bd9432b453e2e85ee55d6421",
+      "size": 8998
     },
     {
       "path": "SCRIPTS/RF2/background_init.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/background_init.lua",
-      "sha256": "8a8c7c2f0568e8a3f51c79fdba3c318ac8afed50ff985c3256e905d434050fe4",
-      "size": 15367
+      "sha256": "c595716da5f8f04e87dab138630ef09a9a635d61045cb3b3eabafc57d84fb737",
+      "size": 15499
     },
     {
       "path": "SCRIPTS/RF2/pages.lua",
@@ -2438,14 +2438,14 @@
     {
       "path": "SCRIPTS/RF2/ui_lvgl_framework.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/ui_lvgl_framework.lua",
-      "sha256": "c6b917c6e6e2efe5e0831ac546feea8db4e6324459f6a8761a799c2bb241a4ca",
-      "size": 47852
+      "sha256": "c047aa4be272231cd914e0a8b483d74d25ca40a741b7ac91eb5bf6b09b0c2110",
+      "size": 46745
     },
     {
       "path": "SCRIPTS/RF2/ui_lvgl_runner.lua",
       "archive": "EdgeTXKSE/SD-CARD/SCRIPTS/RF2/ui_lvgl_runner.lua",
-      "sha256": "83f9661889a53beab857c882662c195ac8a17969a0bc4a51d734ed8821d38b16",
-      "size": 4322
+      "sha256": "6e37bddc34aeea85c9cdfc20624413f079bc708c2659c922db891773106e8197",
+      "size": 4291
     },
     {
       "path": "SCRIPTS/RGBLED/README.txt",
@@ -2706,6 +2706,12 @@
       "size": 75564
     },
     {
+      "path": "WIDGETS/KSETouch/blackbox.lua",
+      "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/blackbox.lua",
+      "sha256": "0f7854a018e97033d60cc33dc6efcfe5597bd0bad7abf80742f41d4d9a4f0fb8",
+      "size": 7104
+    },
+    {
       "path": "WIDGETS/KSETouch/default.png",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/default.png",
       "sha256": "d209edb87d976fd88e304d51698fc01e76e2fd46b54afa7587446e8024f2bcc0",
@@ -2732,8 +2738,8 @@
     {
       "path": "WIDGETS/KSETouch/flightPages.lua",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/flightPages.lua",
-      "sha256": "4190deceddba03f8a226aad22c234378d89ec961742df6f24c44f49fdd7766d8",
-      "size": 13578
+      "sha256": "9f6788ecd1933cafbb62ea4313d6b63b3d49eea3ac651962dcabf0d31425a27d",
+      "size": 13584
     },
     {
       "path": "WIDGETS/KSETouch/guide/dashboard-settings.png",
@@ -2798,20 +2804,20 @@
     {
       "path": "WIDGETS/KSETouch/layoutEditor.lua",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/layoutEditor.lua",
-      "sha256": "93b9ba8980d214d6ede3f0a9a57ee1ca294325ed5b3abb8e095d5451e9ba243f",
-      "size": 55788
+      "sha256": "1aa3d2495d952d2ec923f6bca33b2548c6b2cfc79b1dae77b05db3885bfa42df",
+      "size": 55796
     },
     {
       "path": "WIDGETS/KSETouch/main.lua",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/main.lua",
-      "sha256": "de8538740f07616d6a538e55f1cf6e6b1e8177d22b19e0fa7b1689c4570479a9",
-      "size": 430260
+      "sha256": "38d5845adf6051016ae2e83d93e4404db471cb31f2f3029278565c4c9634a371",
+      "size": 434291
     },
     {
       "path": "WIDGETS/KSETouch/styles.lua",
       "archive": "EdgeTXKSE/SD-CARD/WIDGETS/KSETouch/styles.lua",
-      "sha256": "9bb880db12d28c2f2dc20780cf47b425e94791bcce5b43b85bcc4335163d1257",
-      "size": 32680
+      "sha256": "c33dda6010639bd7c56e28ede7514e33bcd0ef277e1e7d46f5c4b141e53968db",
+      "size": 32376
     },
     {
       "path": "WIDGETS/KSETouch/telemetryTiles.lua",
@@ -2834,7 +2840,7 @@
   ],
   "firmware": {
     "archive": "EdgeTXKSE/Firmware/TX16S-MK3-MAX-2.12.1-KS.uf2",
-    "sha256": "f0c6cc056157f03d27eab73c1fd03204c5281aa23a213f4dcd441405ba30c04f",
+    "sha256": "e89bff402e4dc95583ec799d68c4efe704eccd168af66a0c3206f5c2bcf58b1d",
     "size": 5982208
   },
   "settings": {

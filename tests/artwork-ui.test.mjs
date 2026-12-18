@@ -16,6 +16,7 @@ async function setup({demo=true}={}){
   const state={nodes,assets,requests,catalogFailure:false,imageFailure:false,engine:null};
   globalThis.fetch=async url=>{
     requests.push(url);
+    if(url==='./default.png')return new Response(await readFile(new URL('../default.png',import.meta.url)));
     if(url==='./release.json')return Response.json(manifest);
     if(url.endsWith('catalog.json'))return {ok:!state.catalogFailure,json:async()=>assets.catalog};
     const item=assets.catalog.items.find(item=>artworkURL(item)===url);assert(item,url);
@@ -38,7 +39,8 @@ test('the optional section never fetches artwork or blocks the default install',
   await f.click('continue-artwork');assert.equal(document.activeElement,f.nodes['step-radio-heading']);assert.equal(f.nodes['step-artwork'].open,false);
   for(const id of ['scan','backup','install','demo-reconnect','verify'])await f.click(id);
   assert.equal(f.nodes['completion-title'].textContent,'Demo complete!');assert.equal(f.nodes['artwork-after-install'].hidden,true);
-  assert(f.requests.every(url=>url.endsWith('release.json')));
+  assert.deepEqual(f.requests,['./release.json','./default.png']);
+  assert.deepEqual(await f.engine.sd.read('IMAGES/default.png'),new Uint8Array(await readFile(new URL('../default.png',import.meta.url))));
 });
 test('Add all shows checked images on first visit and keeps them when starting the demo',async()=>{
   const f=await setup({demo:false}),n=f.nodes;
@@ -71,7 +73,7 @@ test('Add all opens the checked grid and installs shared startup and wallpaper f
   assert.equal(f.nodes['artwork-selection'].children.length,3);
   assert(f.nodes['add-all-artwork'].disabled);
   await f.click('continue-artwork');await f.click('scan');
-  assert.equal(f.requests.filter(url=>url.endsWith('.png')).length,3);
+  assert.equal(f.requests.filter(url=>url.startsWith('./gallery/')&&url.endsWith('.png')).length,3);
   assert.equal(f.engine.sd.writes.length,0);
   await f.click('backup');await f.click('install');
   for(const [path,bytes] of f.assets.files)assert.deepEqual(await f.engine.sd.read(path),bytes);
@@ -114,16 +116,16 @@ test('choose all categories, filter, copy before firmware and display completion
   for(let i=0;i<3;i++)f.select(i);assert.match(f.nodes['artwork-summary'].textContent,/3 images selected/);
   f.nodes['artwork-search'].value='heli';f.nodes['artwork-search'].oninput();assert.equal(f.nodes['artwork-results'].textContent,'1 images shown');
   f.nodes['artwork-search'].value='';f.nodes['artwork-category'].value='wallpapers';f.nodes['artwork-category'].onchange();assert.equal(f.nodes['artwork-grid'].children[0].hidden,true);assert.equal(f.nodes['artwork-grid'].children[1].hidden,false);
-  await f.click('scan');assert.match(f.nodes['plan-summary'].textContent,/8 file changes/);assert.equal(f.engine.sd.writes.length,0);
+  await f.click('scan');assert.match(f.nodes['plan-summary'].textContent,/9 file changes/);assert.equal(f.engine.sd.writes.length,0);
   await f.click('backup');assert.equal(f.nodes['choose-artwork'].disabled,true);assert.equal(f.nodes['continue-artwork'].disabled,true);assert.equal(f.nodes['clear-artwork'].disabled,true);assert(f.nodes['artwork-grid'].children.every(card=>card.children[0].disabled));
   await f.click('install');for(const [path,bytes] of f.assets.files)assert.deepEqual(await f.engine.sd.read(path),bytes);
-  await f.click('demo-reconnect');await f.click('verify');assert.equal(f.nodes['artwork-after-install'].hidden,false);assert.match(f.nodes['final-result'].textContent,/7 installed SD files/);
+  await f.click('demo-reconnect');await f.click('verify');assert.equal(f.nodes['artwork-after-install'].hidden,false);assert.match(f.nodes['final-result'].textContent,/8 installed SD files/);
 });
 test('changing or clearing artwork invalidates a previous scan and requires a new preview',async()=>{
   const f=await setup();await f.click('choose-artwork');await f.click('scan');assert(!f.nodes.backup.disabled);
   f.select(0);assert(f.nodes.backup.disabled);assert(f.nodes['skip-backup'].disabled);assert(f.nodes.plan.hidden);
   await f.click('scan');assert(!f.nodes.backup.disabled);await f.click('clear-artwork');assert(f.nodes.backup.disabled);assert.match(f.nodes['artwork-summary'].textContent,/No extra/);
-  await f.click('scan');assert.match(f.nodes['plan-summary'].textContent,/5 file changes/);
+  await f.click('scan');assert.match(f.nodes['plan-summary'].textContent,/6 file changes/);
 });
 test('unavailable collection does not prevent installing without artwork',async()=>{
   const f=await setup();f.catalogFailure=true;await f.click('choose-artwork');assert.match(f.nodes.message.textContent,/continue without images/);
@@ -151,7 +153,7 @@ test('a failed rescan cannot reuse the previous plan and a retry records scan ti
 test('skipped backup still includes selected images in installation and final checks',async()=>{
   const f=await setup();await f.click('choose-artwork');f.select(2);await f.click('scan');await f.click('skip-backup');await f.click('confirm-skip-backup');
   assert(f.nodes['clear-artwork'].disabled&&f.nodes['add-all-artwork'].disabled);await f.click('install');assert.equal(f.engine.backup.writes.length,0);
-  await f.click('demo-reconnect');await f.click('verify');assert.equal(f.engine.journal.phase,'verified');assert.match(f.nodes['final-result'].textContent,/5 installed SD files/);
+  await f.click('demo-reconnect');await f.click('verify');assert.equal(f.engine.journal.phase,'verified');assert.match(f.nodes['final-result'].textContent,/6 installed SD files/);
 });
 
 test('closed beta: the page offers no release download, only the private release ZIP',async()=>{

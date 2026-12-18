@@ -10,6 +10,31 @@ const radioName=name=>filename.test(name)&&!name.startsWith('.')&&new TextEncode
 const fitsRadio=item=>[item.width,item.height].every(n=>Number.isInteger(n)&&n>0&&n<=2047);
 const MAX_FILE=16*1024*1024,MAX_TOTAL=128*1024*1024;
 
+// Required SD resource. Older release ZIPs predate the shared model picture.
+// Keep the original release manifest, ZIP identity and optional selection intact.
+export const modelDefault=Object.freeze({
+  path:'IMAGES/default.png',size:5963,
+  sha256:'f1a468a688d11c598778151352c0e8a3717016a747343913d06e616c48360868'
+});
+export function withModelDefault(manifest){
+  const supplied=manifest.files.find(f=>f.path.toLowerCase()===modelDefault.path.toLowerCase());
+  if(!supplied)return {...manifest,files:[...manifest.files,modelDefault]};
+  check(supplied.size===modelDefault.size&&supplied.sha256===modelDefault.sha256,
+    'The release contains a different IMAGES/default.png. Check the release ZIP.');
+  return manifest;
+}
+export async function loadModelDefault(manifest,files){
+  // An included image has already passed the package checks. A missing one
+  // is served locally alongside the installer, independently of the gallery.
+  if(withModelDefault(manifest)===manifest||files.has(modelDefault.path))return;
+  const response=await fetch('./default.png',{cache:'no-store'});
+  check(response.ok,'Cannot load IMAGES/default.png. Reload the installer and retry.');
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  check(bytes.length===modelDefault.size&&await sha256(bytes)===modelDefault.sha256,
+    'Installer image checksum failed for IMAGES/default.png. Reload the installer and retry.');
+  files.set(modelDefault.path,bytes);
+}
+
 export function validateArtwork(items){
   check(Array.isArray(items)&&items.length<=256,'Invalid artwork selection.');
   const paths=new Set(),ids=new Set();let size=0;

@@ -14,7 +14,8 @@
 <div class="card-body">
 <div class="actions"><button id="choose-artwork" aria-controls="artwork-panel" disabled>Choose images</button><button id="add-all-artwork" disabled>Add all</button><button id="clear-artwork" class="quiet" disabled>Clear selection</button></div>
 <p id="artwork-next" hidden></p>
-<p class="hint">Add all selects the entire collection and clears filters. During installation, the installer creates missing folders and replaces same-named PNGs on the SD card. To copy images without a firmware update, use <a href="gallery/" target="_blank" rel="noopener">Add all to radio in the gallery</a>.</p>
+<p class="hint">Every update installs the white helicopter outline at <code>/IMAGES/default.png</code>, even with no extra images selected. A different file at that path will be replaced.</p>
+<p class="hint">Add all selects the entire collection and clears filters. The installer creates missing folders and replaces same-named PNGs for the selected images. To copy images without a firmware update, use <a href="gallery/" target="_blank" rel="noopener">Add all to radio in the gallery</a>.</p>
 <p id="artwork-lock-note" class="hint" hidden>Selection is locked for this installation so the backup and verification match.</p>
 <div id="artwork-panel" hidden>
 <div class="artwork-filters"><label>Search images<input id="artwork-search" type="search" placeholder="Model or design"></label><label>Collection<select id="artwork-category"><option value="">All images</option><option value="model-images">Model images</option><option value="wallpapers">Wallpapers</option><option value="startup-screens">Startup screens</option></select></label></div>

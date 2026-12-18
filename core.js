@@ -1,6 +1,6 @@
 import {encode,utf8,sha256,safePath,matchesJournalRelease} from './zip.js';
 import {createBackupZip,verifyBackupZip} from './backup-zip.js';
-import {validateArtwork,artworkIdentity} from './artwork.js';
+import {validateArtwork,artworkIdentity,modelDefault} from './artwork.js';
 export const JOURNAL='installation.json';
 const INSTALL_PLAN='installation-plan.json';
 export const UF2_FILENAME='KSE.UF2';
@@ -21,11 +21,17 @@ export const ownProgram=p=>ROOTS.some(r=>p.toLowerCase().startsWith(r.toLowerCas
 const legacy=p=>/^SCRIPTS\/TOOLS\/Flight Modifier\.(lua|luac)$/i.test(p);
 const hasExistingElrs=before=>Object.keys(before).some(p=>/^SCRIPTS\/TOOLS\/[^/]*(elrs|expresslrs)[^/]*\.(lua|luac)$/i.test(p));
 const preservedElrs=(path,hasElrs)=>hasElrs&&/elrs/i.test(path)&&/^SCRIPTS\/TOOLS\//i.test(path);
-// Preserve existing themes/images including FAT aliases unless the user
-// explicitly selected that destination in the artwork picker.
+// Preserve existing themes/images except the checked helicopter outline
+// and destinations explicitly selected in the artwork picker.
 const preservedAsset=(path,existing)=>/^(?:THEMES|IMAGES)\//i.test(path)&&existing.has(path.toLowerCase());
 const check=(value,message)=>{if(!value)throw Error(message);};
 const pathKey=path=>safePath(path).toLowerCase();
+function imageReplacements(manifest,paths){
+  const keys=new Set(paths.map(pathKey));
+  const key=pathKey(modelDefault.path);
+  if(manifest.files.some(f=>pathKey(f.path)===key&&f.sha256===modelDefault.sha256))keys.add(key);
+  return keys;
+}
 function checkPreservedFile(path,size){
   check(size!==0,'Empty file at '+path+'. Keep a copy and restore the original before retrying. For an interrupted first install with no previous settings or artwork, move just that empty file off the SD card and scan again.');
 }
@@ -255,7 +261,7 @@ export async function inventory(fs,progress=()=>{},cancel=()=>false){
   return result;
 }
 export function buildPlan(manifest,before,{replaceAssets=[]}={}){
-  const selected=new Set(replaceAssets.map(pathKey));
+  const selected=imageReplacements(manifest,replaceAssets);
   const plan=[],notes=[];
   const existing=pathIndex(Object.keys(before));
   pathIndex([...manifest.files.map(f=>f.path),manifest.settings.path]);
@@ -273,7 +279,7 @@ export function buildPlan(manifest,before,{replaceAssets=[]}={}){
     check(!isReceipt(f.path)&&!/^RADIO\/|^MODELS\/|^flights-count/i.test(f.path),'Package contains protected radio files');
     check(!protectedUser(f.path)||f.path==='SCRIPTS/RF2/PREFS/README.txt','Package contains personal preferences');
     if(preservedElrs(f.path,hasElrs)){notes.push('Your existing ExpressLRS tool will be kept.');continue;}
-    if(preservedAsset(f.path,existing)&&!selected.has(pathKey(f.path))){notes.push('Existing themes and images outside your selection will be kept.');continue;}
+    if(preservedAsset(f.path,existing)&&!selected.has(pathKey(f.path))){notes.push('Other themes and unselected images will be kept.');continue;}
     add(f.path,f.sha256);
   }
   const settings=Object.keys(before).some(p=>/^SCRIPTS\/RF2\/settings(?:_backup|_pending)?\.lua$/i.test(p));
@@ -293,6 +299,7 @@ export function buildPlan(manifest,before,{replaceAssets=[]}={}){
   const keys=new Set();for(const op of plan){const key=pathKey(op.path);check(!keys.has(key),'Duplicate install operation');keys.add(key);}
   plan.sort((a,b)=>a.path.localeCompare(b.path));
   const replacements=plan.filter(op=>op.operation==='update'&&selected.has(pathKey(op.path))).map(op=>op.path);
+  if(replacements.some(p=>pathKey(p)===pathKey(modelDefault.path)))notes.push('The white helicopter outline will replace /IMAGES/default.png.');
   if(replacements.length)notes.push(replacements.length+' existing image file'+(replacements.length===1?'':'s')+' will be replaced.');
   return {operations:plan,notes:[...new Set(notes)],replacements};
 }
@@ -422,6 +429,7 @@ export class Installer {
       board:identity.board,radioHash:identity.radioHash,firmwareHash:identity.firmwareHash,bootInfoHash:identity.bootInfoHash,
       before,operations,touched:[],firmwareWritten:false};
     if(this.manifest.zip)journal.packageSha256=this.manifest.zip.sha256;
+    if(this.releaseFile(modelDefault.path)?.sha256===modelDefault.sha256)journal.modelDefaultSha256=modelDefault.sha256;
     if(this.useReceipt)journal.previousCardReceipt=identity.cardReceipt;
     return journal;
   }
@@ -511,7 +519,7 @@ export class Installer {
   }
   checkPreservedData(){
     const before=this.journal.before,existing=pathIndex(Object.keys(before));
-    const selected=new Set(this.#artwork.map(item=>pathKey(item.path)));
+    const selected=imageReplacements(this.manifest,this.#artwork.map(item=>item.path));
     for(const path of preservedFiles(this.installManifest,existing,selected))checkPreservedFile(path,before[path].size);
   }
   async validateCard(){
@@ -716,7 +724,7 @@ export class Installer {
     // and settings. Regenerated caches and unrelated files are not install targets.
     const hasElrs=hasExistingElrs(this.journal.before);
     const existing=pathIndex(Object.keys(this.journal.before));
-    const selected=new Set(this.#artwork.map(f=>pathKey(f.path)));
+    const selected=imageReplacements(this.manifest,this.#artwork.map(f=>f.path));
     const targets=this.installManifest.files.filter(f=>!preservedElrs(f.path,hasElrs)&&(!preservedAsset(f.path,existing)||selected.has(pathKey(f.path))));
     if(this.journal.operations.some(op=>pathKey(op.path)===pathKey(this.manifest.settings.path)&&op.after!==null))targets.push(this.manifest.settings);
     const reader=this.sd.readPass?.()??this.sd;

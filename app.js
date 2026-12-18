@@ -3,7 +3,7 @@ import {loadPackage,loadRelease,encode} from './zip.js';
 import {Installer,parseUF2,JOURNAL,FIRMWARE_PHASES,loadJournal,readJournal} from './core.js';
 import {BrowserFS,separateHandles} from './fs.js';
 import {makeDemo} from './demo.js';
-import {loadCatalog,loadArtwork,selectArtwork,recoverArtwork,artworkThumbnailURL} from './artwork.js';
+import {loadCatalog,loadArtwork,selectArtwork,recoverArtwork,artworkThumbnailURL,modelDefault,withModelDefault,loadModelDefault} from './artwork.js';
 const $=id=>document.getElementById(id);
 // pinned: the latest published release (release.json); release: the package in use.
 let pinned,release,files,sd,boot,backup,engine,demo=false,busy=false,cancel=false,scanned=false,backupReady=false,sdReady=false,complete=false,resumeReady=false,recoveryReady=false;
@@ -73,8 +73,9 @@ function clearPreview(){
 function showReplacements(paths){
   const warning=paths.length+' existing image file'+(paths.length===1?'':'s')+' will be replaced.';
   $('replace-images').hidden=$('skip-replacements').hidden=!paths.length;
-  $('replace-count').textContent=warning+' Review filenames';
-  $('skip-replacements').textContent=warning+' Without a backup the originals cannot be restored.';
+  const replacesDefault=paths.some(p=>p.toLowerCase()===modelDefault.path.toLowerCase());
+  $('replace-count').textContent=warning+(replacesDefault?' Includes /IMAGES/default.png.':'')+' Review filenames';
+  $('skip-replacements').textContent=warning+(replacesDefault?' This includes /IMAGES/default.png.':'')+' Without a backup the originals cannot be restored.';
   $('replace-files').replaceChildren();
   for(const path of paths){
     const li=document.createElement('li');
@@ -182,10 +183,15 @@ function draw(){
 }
 $('close-completion').onclick=()=>$('completion-dialog').close();
 $('completion-dialog').onclose=()=>{if(complete)$('next-steps').focus({preventScroll:true});};
-function getEngine(){
+function getEngine(saved){
   const payload=new Map([...(files||[]),...artworkFiles]);
-  if(!engine)engine=new Installer({manifest:release,files:payload,sd,boot,backup,artwork,progress,cancel:()=>cancel,status:(title,detail)=>{stage(title,detail);draw();}});
-  Object.assign(engine,{sd,boot,backup,files:payload,manifest:release});return engine;
+  if(!engine){
+    // Resume the original plan. Old backups did not install a separate default.
+    const manifest=saved&&saved.modelDefaultSha256===undefined?release:withModelDefault(release);
+    if(saved?.modelDefaultSha256!==undefined&&saved.modelDefaultSha256!==modelDefault.sha256)throw Error('This backup requires a different default.png. Use its original installer.');
+    engine=new Installer({manifest,files:payload,sd,boot,backup,artwork,progress,cancel:()=>cancel,status:(title,detail)=>{stage(title,detail);draw();}});
+  }
+  Object.assign(engine,{sd,boot,backup,files:payload});return engine;
 }
 function resetArtwork(){
   artwork=[];artworkIds=new Set();artworkFiles=new Map();artworkCatalog=null;artworkControls=[];
@@ -195,7 +201,7 @@ function resetArtwork(){
 function artworkFor(manifest,ids=artworkIds){
   // Until a ZIP is verified, paths are provisional. Recompute them against
   // the actual release so an optional image cannot replace a package file.
-  return ids.size?selectArtwork(manifest??{files:[]},artworkCatalog.filter(item=>ids.has(item.id))):[];
+  return ids.size?selectArtwork(withModelDefault(manifest??{files:[]}),artworkCatalog.filter(item=>ids.has(item.id))):[];
 }
 function applyArtwork(ids){
   const chosen=artworkFor(files?release:null,ids);
@@ -254,7 +260,7 @@ async function restoreArtworkSelection(journal,candidate){
   if(journal.artwork===undefined||Array.isArray(journal.artwork)&&!journal.artwork.length){resetArtwork();engine=null;return;}
   if(!Array.isArray(journal.artwork))throw Error('Invalid saved artwork selection.');
   const catalog=await loadCatalog(),ids=new Set(journal.artwork.map(item=>item.id));
-  const chosen=recoverArtwork(candidate,catalog,journal.artwork);
+  const chosen=recoverArtwork(journal.modelDefaultSha256?withModelDefault(candidate):candidate,catalog,journal.artwork);
   artworkCatalog=catalog;artwork=chosen;artworkIds=ids;artworkFiles=new Map();engine=null;
   // Recovery and final readback need trusted checksums, not image downloads.
   if(!$('artwork-panel').hidden)renderArtwork();
@@ -393,8 +399,9 @@ function chooseFolder(kind,step,buttonId){
         await restoreArtworkSelection(j,candidate);
         if(archived){release=candidate;files=archived.files;showRelease();}
         backup=fs;
-        getEngine().journal=j;journalState();scanned=true;complete=false;$('reconnected').checked=false;
+        getEngine(j).journal=j;journalState();scanned=true;complete=false;$('reconnected').checked=false;
         const selected=new Set(artwork.map(f=>f.path.toLowerCase()));
+        if(j.modelDefaultSha256)selected.add(modelDefault.path.toLowerCase());
         showReplacements(j.operations.filter(op=>op.operation==='update'&&selected.has(op.path.toLowerCase())).map(op=>op.path));
       }else{
         if(buttonId==='resume-backup')throw Error('Choose the original folder containing the backup journal.');
@@ -418,6 +425,7 @@ $('scan').onclick=()=>action('Checking the radio…',async()=>{
   // A failed or cancelled rescan must not leave the old plan actionable.
   clearPreview();
   if(!demo&&!(await boot.exists('INFO_UF2.TXT')))throw Error('Select the root of EDGETX_UF2.');
+  await loadModelDefault(release,files);
   if(artwork.length){stage('Downloading and checking selected images…','All selected images are checked before any radio files are changed.');artworkFiles=await loadArtwork(artwork,{cancel:()=>cancel,progress});log(artwork.length+' selected artwork files downloaded and checksummed.');}
   let phase,started;
   function onStage(title){
@@ -453,6 +461,7 @@ $('confirm-skip-backup').onclick=()=>{
   },'backup');
 };
 $('install').onclick=()=>action('Installing the update…',async()=>{
+  if(!sdReady&&engine?.journal?.modelDefaultSha256)await loadModelDefault(release,files);
   if(!sdReady&&artwork.length&&!artworkFiles.size)artworkFiles=await loadArtwork(artwork,{cancel:()=>cancel,progress});
   const installer=getEngine();
   try{

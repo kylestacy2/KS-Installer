@@ -13,7 +13,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALLER_ASSETS = {
-    '.nojekyll', 'index.html', 'styles.css', 'site-nav.css', 'app.js',
+    '.nojekyll', 'index.html', 'styles.css', 'site-nav.css', 'app.js', 'default.png',
     'core.js', 'distribution.js', 'fs.js', 'zip.js', 'backup-zip.js', 'demo.js', 'release.json', 'artwork.js', 'gallery-radio.js',
 }
 GALLERY_FOLDERS = {'wallpapers', 'model-images', 'startup-screens', 'preview', 'thumbnails', 'packs', 'tiles', 'radio'}
@@ -66,6 +66,7 @@ def validate_site(site):
     assert {p.name for p in site.iterdir()} == INSTALLER_ASSETS | {'gallery'}, 'Unexpected publish root'
     files = [p for p in site.rglob('*') if p.is_file()]
     assert not any(p.is_symlink() for p in site.rglob('*')), 'Symlink in publish artifact'
+    assert hashlib.sha256((site / 'default.png').read_bytes()).hexdigest() == 'f1a468a688d11c598778151352c0e8a3717016a747343913d06e616c48360868', 'Wrong default helicopter outline'
     assert sum(p.stat().st_size for p in files) < 512 * 1024 * 1024, 'Unexpected publish size'
     pages = {}
     for path in files:

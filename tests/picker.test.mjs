@@ -11,6 +11,7 @@ import {createBackupZip} from '../backup-zip.js';
 import {sha256} from '../zip.js';
 import {artworkURL} from '../artwork.js';
 import {collection} from './artwork-fixture.mjs';
+const outline=new Uint8Array(await readFile(new URL('../default.png',import.meta.url)));
 const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
 const app=await readFile(process.env.KSE_PICKER_APP_SOURCE||new URL('../app.js',import.meta.url),'utf8');
 const modules=new URL('../',import.meta.url).href;
@@ -31,6 +32,7 @@ async function setup(label,existing=null,art=null,beforeRelease=null){
  const responses=[],requests=[];
  globalThis.window={DecompressionStream,addEventListener(){},showDirectoryPicker(options){requests.push(options);assert(responses.length,'No picker response');const result=responses.shift();if(typeof result==='function')return result();return result instanceof Error?Promise.reject(result):Promise.resolve(result);}};
  const downloads=[];globalThis.isSecureContext=true;globalThis.fetch=async url=>{
+  if(url==='./default.png')return new Response(outline);
   if(art&&url.endsWith('catalog.json'))return {ok:true,json:async()=>structuredClone(art.catalog)};
   if(art&&url.startsWith('./gallery/')){downloads.push(url);const item=art.catalog.items.find(item=>artworkURL(item)===url);assert(item,url);return {ok:true,arrayBuffer:async()=>art.files.get(item.path).slice().buffer};}
   return {ok:true,json:async()=>structuredClone(f.manifest)};
@@ -98,7 +100,7 @@ test('step five completes after radio settings change across the restart without
  const f=await setup('restart-settings-changed');await f.prepared();
  f.sd.files.set('RADIO/radio.yml',new TextEncoder().encode('board: tx16smk3\nlastRun: 42'));
  const writes=f.sd.writes.length;await f.pick('sd',undefined,true);await f.pick('boot',undefined,true);f.confirm();await f.click('verify');
- assert.equal(f.nodes['stage-title'].textContent,'Installation verified.');assert.match(f.nodes['final-result'].textContent,/4 installed SD files/);assert.equal(f.sd.writes.length,writes);assert.equal(f.boot.writes.filter(p=>p==='KSE.UF2').length,1);
+ assert.equal(f.nodes['stage-title'].textContent,'Installation verified.');assert.match(f.nodes['final-result'].textContent,/5 installed SD files/);assert.equal(f.sd.writes.length,writes);assert.equal(f.boot.writes.filter(p=>p==='KSE.UF2').length,1);
 });
 
 test('step five installed-file failure names the file and permits verification retry without copying firmware',async()=>{
@@ -322,4 +324,99 @@ test('cancelling final readback cannot show success and can be retried without c
  f.sd.read=read;await f.click('verify');
  assert(f.nodes['completion-dialog'].open);
  assert.deepEqual(f.boot.writes,['KSE.UF2']);
+});
+test('required default replaces a custom file without selecting artwork and lists it even when skipping backup',async()=>{
+ const f=await setup('default-custom'),path='images/DEFAULT.PNG';
+ f.sd.files.set(path,new Uint8Array([9,8,7]));
+ const personal=await f.sd.read('IMAGES/My helicopter.png');
+ await f.pick('sd');await f.pick('boot');await f.click('scan');
+ assert.equal(f.sd.writes.length,0);
+ assert(!f.nodes['replace-images'].hidden);
+ assert.deepEqual(f.nodes['replace-files'].children.map(li=>li.textContent),[path]);
+ assert.match(f.nodes['replace-count'].textContent,/default\.png/i);
+ assert(f.nodes['plan-notes'].children.some(p=>p.textContent.includes('/IMAGES/default.png')));
+ await f.click('skip-backup');
+ assert.match(f.nodes['skip-replacements'].textContent,/default\.png/i);
+ await f.click('confirm-skip-backup');await f.click('install');
+ assert.deepEqual(await f.sd.read(path),outline);
+ assert.equal(f.sd.writes.filter(p=>p.toLowerCase()==='images/default.png').length,1);
+ assert.deepEqual(await f.sd.read('IMAGES/My helicopter.png'),personal);
+ await f.pick('sd',undefined,true);await f.pick('boot',undefined,true);f.confirm();
+ f.sd.files.get(path)[40]^=1;
+ await f.click('verify');assert.match(f.nodes.message.textContent,/default\.png/i);
+ f.sd.files.set(path,outline.slice());await f.click('verify');
+ assert.equal(f.nodes['stage-title'].textContent,'Installation verified.');
+});
+
+test('a default supplied in the verified ZIP needs no extra download or rewrite but still gets checked',async()=>{
+ const radio=await makeDemo(),path='IMAGES/default.png';
+ radio.manifest.files.push({path,size:outline.length,sha256:await sha256(outline)});
+ radio.files.set(path,outline.slice());radio.sd.files.set(path,outline.slice());
+ const f=await setup('default-zip',radio);
+ globalThis.fetch=async()=>assert.fail('The ZIP already contains the outline');
+ await f.prepared();
+ assert(!f.sd.writes.includes(path));assert.equal(f.boot.writes.length,1);
+ await f.pick('sd',undefined,true);await f.pick('boot',undefined,true);f.confirm();
+ f.sd.files.get(path)[80]^=1;await f.click('verify');assert.match(f.nodes.message.textContent,/default\.png/i);
+});
+
+test('an old ZIP installs the checked outline without any IMAGES files or gallery access',async()=>{
+ const f=await setup('default-new');f.sd.files.delete('IMAGES/My helicopter.png');
+ await f.prepared();
+ assert.deepEqual(await f.sd.read('IMAGES/default.png'),outline);
+ assert.equal(f.downloads.length,0);
+ assert.equal(f.boot.writes.length,1);
+});
+
+test('a corrupt installer outline blocks the preview before writing anything',async()=>{
+ const f=await setup('default-corrupt');
+ globalThis.fetch=async()=>new Response(new Uint8Array(outline.length));
+ await f.pick('sd');await f.pick('boot');await f.click('scan');
+ assert.match(f.nodes.message.textContent,/default\.png/i);
+ assert(f.nodes.backup.disabled&&f.nodes['skip-backup'].disabled&&f.nodes.install.disabled);
+ assert.equal(f.sd.writes.length+f.boot.writes.length,0);
+});
+
+test('a backed-up default is restored after a subsequent SD write fails',async()=>{
+ const f=await setup('default-rollback'),path='IMAGES/Default.png',original=new Uint8Array([4,5,6]);
+ f.sd.files.set(path,original.slice());
+ await f.pick('sd');await f.pick('boot');await f.click('scan');await f.pick('backup');await f.click('backup');
+ assert.deepEqual(await f.backup.read('SD/'+path),original);
+ f.sd.fail=(operation,p)=>{
+  if(operation==='write'&&p.startsWith('SCRIPTS/')&&f.sd.writes.includes(path)){
+   f.sd.fail=null;throw Error('Simulated failure after the outline');
+  }
+ };
+ await f.click('install');
+ assert.deepEqual(await f.sd.read(path),original);
+ assert.equal(f.sd.writes.filter(p=>p===path).length,2);
+ assert.deepEqual(f.boot.writes,[]);
+ assert.match(f.nodes.message.textContent,/restored and verified/);
+});
+
+test('an older verified backup can finish using the original set of files',async()=>{
+ const f=await setup('default-legacy');
+ // The demo ZIP and the original engine have no installer-supplied picture.
+ const previous=new Installer(f);
+ await previous.scan();await previous.createBackup();await previous.install();
+ assert(!previous.journal.modelDefaultSha256);
+ const resumed=await setup('default-legacy-resume',f);
+ globalThis.fetch=async()=>assert.fail('Recovery must not need extra downloads');
+ await resumed.pick('sd');await resumed.pick('boot');await resumed.pick('backup');
+ await resumed.click('install');
+ await resumed.pick('sd',undefined,true);await resumed.pick('boot',undefined,true);resumed.confirm();
+ await resumed.click('verify');
+ assert.equal(resumed.nodes['stage-title'].textContent,'Installation verified.');
+ assert(!await resumed.sd.exists('IMAGES/default.png'));
+});
+
+test('a different verified ZIP picture cannot be silently repurposed as the required outline',async()=>{
+ const radio=await makeDemo(),path='Images/Default.PNG',image=outline.slice();image[50]^=1;
+ radio.manifest.files.push({path,size:image.length,sha256:await sha256(image)});
+ radio.files.set(path,image);
+ const f=await setup('default-conflicting-zip',radio);
+ await f.pick('sd');await f.pick('boot');await f.click('scan');
+ assert.match(f.nodes.message.textContent,/different IMAGES\/default\.png/);
+ assert(f.nodes.backup.disabled&&f.nodes['skip-backup'].disabled&&f.nodes.install.disabled);
+ assert.equal(f.sd.writes.length+f.boot.writes.length,0);
 });
