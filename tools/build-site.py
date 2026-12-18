@@ -14,9 +14,9 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 INSTALLER_ASSETS = {
     '.nojekyll', 'index.html', 'styles.css', 'site-nav.css', 'app.js',
-    'core.js', 'fs.js', 'zip.js', 'backup-zip.js', 'demo.js', 'release.json', 'artwork.js', 'gallery-radio.js',
+    'core.js', 'distribution.js', 'fs.js', 'zip.js', 'backup-zip.js', 'demo.js', 'release.json', 'artwork.js', 'gallery-radio.js',
 }
-GALLERY_FOLDERS = {'wallpapers', 'model-images', 'startup-screens', 'preview', 'thumbnails', 'packs', 'tiles'}
+GALLERY_FOLDERS = {'wallpapers', 'model-images', 'startup-screens', 'preview', 'thumbnails', 'packs', 'tiles', 'radio'}
 MODULE_IMPORT = re.compile(r"""(\b(?:from|import)\s*['"])([^'"]+)(?=['"])""")
 PAGE_ASSET = re.compile(r"""(\b(?:src|href)=['"](?:\.\.?/)*[\w.-]+\.(?:js|css))(?=['"])""")
 
@@ -117,8 +117,17 @@ def validate_site(site):
         assert item['group'] in {'model-images', 'wallpapers', 'startup-screens'}
         assert item['id'] == item['group'] + '/' + item['file']
         assert '/' not in item['file'] and '\\' not in item['file'] and item['file'].lower().endswith('.png')
-        assert item['path'] == ('IMAGES/' if item['group'] == 'model-images' else 'IMAGES/Wallpapers/') + item['file']
         asset = site / 'gallery' / item['id']
+        if item['group'] == 'model-images':
+            assert hashlib.sha256(asset.read_bytes()).hexdigest() == item['original']['sha256']
+            assert asset.stat().st_size == item['original']['size']
+            name = item['radioFile']
+            assert len(name.encode()) <= 14 and Path(name).name == name
+            assert item['path'] == 'IMAGES/' + name
+            asset = site / 'gallery/radio' / name
+        else:
+            assert item['path'] == 'IMAGES/Wallpapers/' + item['file']
+        assert 0 < item['width'] <= 800 and 0 < item['height'] <= 480
         assert asset.is_file() and asset.stat().st_size == item['size']
         assert hashlib.sha256(asset.read_bytes()).hexdigest() == item['sha256']
         assert (site / 'gallery/tiles' / Path(item['id']).with_suffix('.webp')).is_file()

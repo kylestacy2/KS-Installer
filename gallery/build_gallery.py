@@ -34,7 +34,7 @@ DEFAULT_MODEL = Path('model-images/Stratos 700 #1.png')
 DEFAULT_WALLPAPER = Path('wallpapers/01_Cobalt_Glass.png')
 FEATURE = Path('wallpapers/Tangerine cobalt solar tide-2.png')
 INSTALL = {
-    'model-images': 'Copy the original to /IMAGES/. Match the filename to the aircraft name reported to KSE Touch.',
+    'model-images': 'Copy the radio PNG to /IMAGES/. Choose its short filename in the model image picker if automatic matching misses your aircraft.',
     'wallpapers': 'Copy to /IMAGES/Wallpapers/ and apply as your background in Appearance → Wallpaper &amp; Startup.',
     'startup-screens': 'Copy to /IMAGES/Wallpapers/ and apply as your startup image in Appearance → Wallpaper &amp; Startup.',
 }
@@ -82,7 +82,7 @@ def tile_markup():
     return ''.join(result)
 
 
-def image_card(path, title, size):
+def image_card(path, title, size, radio):
     url = quote(path.as_posix())
     page = quote(preview_path(path).as_posix())
     label = html.escape(title)
@@ -92,11 +92,11 @@ def image_card(path, title, size):
           <img src="{url}" width="{size[0]}" height="{size[1]}" loading="lazy" alt="{label}">
         </a>
         <div class="card-body"><h3><a href="{page}">{label}</a></h3><p class="meta">{size[0]} × {size[1]} px</p>
-        <div class="actions"><a href="{page}">Preview</a><a href="{url}" download>Download PNG ↓</a></div></div>
+        <div class="actions"><a href="{page}">Preview</a><a href="{quote(radio.as_posix())}" download>Download PNG ↓</a></div></div>
     </article>'''
 
 
-def write_detail(out, path, size, title, category, pack_label, thumb, catalog, detail_template):
+def write_detail(out, path, size, title, category, pack_label, thumb, catalog, detail_template, radio):
     group = path.parent.name
     is_model = group == 'model-images'
     preferred = DEFAULT_WALLPAPER if is_model else DEFAULT_MODEL
@@ -111,7 +111,7 @@ def write_detail(out, path, size, title, category, pack_label, thumb, catalog, d
         options.append(f'<option data-model-name="{html.escape(download_path(candidate).stem)}" value="{asset_url(candidate)}"{selected}>{html.escape(name_for(candidate, catalog))}</option>')
     compact = ''
     if thumb:
-        compact = f'<details><summary>EdgeTX model picker</summary><p class="note">192 × 114 PNG with a short filename.</p><a href="../../{quote(thumb)}" download>Download thumbnail ↓</a></details>'
+        compact = f'<a class="pack" href="{asset_url(path)}" download>Download original PNG ↓</a><details><summary>EdgeTX model picker</summary><p class="note">192 × 114 PNG with a short filename.</p><a href="../../{quote(thumb)}" download>Download thumbnail ↓</a></details>'
     output = out / preview_path(path)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(detail_template.substitute(
@@ -121,7 +121,7 @@ def write_detail(out, path, size, title, category, pack_label, thumb, catalog, d
         pair_hidden='' if candidates else 'hidden',
         pair_label='Preview wallpaper' if is_model else 'Preview model', pair_target='wallpaper' if is_model else 'model-image',
         options=''.join(options), switches=MODE_SWITCH if group == 'startup-screens' else '',
-        dimensions=f'{size[0]} × {size[1]}', filename=html.escape(path.name), image=asset_url(path),
+        dimensions=f'{size[0]} × {size[1]}', filename=html.escape(radio.name), image=asset_url(radio),
         install=INSTALL[group], pack_label=pack_label, compact=compact), encoding='utf-8')
 
 
@@ -136,10 +136,11 @@ def png_files(folder):
                   key=lambda p: p.name.casefold())
 
 
-def build_group(out, group, heading, sd_folder, pack_label, catalog, detail_template):
+def build_group(out, group, heading, sd_folder, pack_label, catalog, detail_template, radio_assets):
     folder = ROOT / group
     cards = []
     used_names = set()
+    radio_names = set()
     files = png_files(folder)
     pack_path = Path('packs', group + '.zip')
     (out / pack_path.parent).mkdir(exist_ok=True)
@@ -165,11 +166,29 @@ def build_group(out, group, heading, sd_folder, pack_label, catalog, detail_temp
                 info = catalog.get(relative.as_posix(), {})
                 title = info.get('title') or source.stem.replace('_', ' ')
                 thumb = None
+                radio = published
                 if group == 'model-images':
                     alias = info.get('radio_name') or short_name(source.stem)
                     if not re.fullmatch(r'[A-Za-z0-9_-]{1,9}', alias) or alias.lower() in used_names:
                         raise ValueError(f'Choose a unique radio name in catalog.csv for {relative}')
                     used_names.add(alias.lower())
+                    # Keep originals for downloads and old backup identities.
+                    # EdgeTX stores 14 bytes including .png. LVGL uses 11-bit dimensions.
+                    name = published.name if len(published.name.encode()) <= 14 else alias + '.png'
+                    radio = Path('radio', name)
+                    radio_dest = out / radio
+                    radio_dest.parent.mkdir(exist_ok=True)
+                    if radio_dest.exists() or name.casefold() in radio_names:
+                        raise ValueError(f'Duplicate radio filename {name}')
+                    radio_names.add(name.casefold())
+                    # Limit decoded pixels on the radio, preserving aspect ratio
+                    # and alpha. Never re-encode smaller originals.
+                    if im.width > 800 or im.height > 480:
+                        copy = ImageOps.contain(im.convert('RGBA'), (800, 480), Image.Resampling.LANCZOS)
+                        copy.save(radio_dest)
+                        size = copy.size
+                    else:
+                        shutil.copyfile(dest, radio_dest)
                     thumb = f'thumbnails/{alias}.png'
                     radio_path = out / thumb
                     radio_path.parent.mkdir(exist_ok=True)
@@ -177,9 +196,10 @@ def build_group(out, group, heading, sd_folder, pack_label, catalog, detail_temp
                     canvas = Image.new('RGBA', (192, 114))
                     canvas.paste(art, ((192 - art.width) // 2, (114 - art.height) // 2))
                     canvas.save(radio_path)
-            pack.write(dest, f'{sd_folder}/{dest.name}')
-            write_detail(out, published, size, title, heading, pack_label, thumb, catalog, detail_template)
-            cards.append(image_card(published, title, size))
+            radio_assets[published] = radio
+            pack.write(out / radio, f'{sd_folder}/{radio.name}')
+            write_detail(out, published, size, title, heading, pack_label, thumb, catalog, detail_template, radio)
+            cards.append(image_card(published, title, size, radio))
     count = len(cards)
     link = f'<a class="pack" href="{pack_path}" download>{pack_label} ↓</a>' if count else ''
     section = f'''<section id="{group}" class="collection" data-collection>
@@ -202,8 +222,9 @@ def main(destination=None):
             shutil.copyfile(ROOT / script, out / script)
         sections = []
         total = 0
+        radio_assets = {}
         for group in COLLECTIONS:
-            section, count = build_group(out, *group, catalog, detail_template)
+            section, count = build_group(out, *group, catalog, detail_template, radio_assets)
             sections.append(section)
             total += count
         # The installer uses checksums of the exact downloadable PNGs, including
@@ -213,7 +234,7 @@ def main(destination=None):
             for source in png_files(ROOT / folder):
                 relative = source.relative_to(ROOT)
                 published = download_path(relative)
-                asset = out / published
+                asset = out / radio_assets[published]
                 with Image.open(asset) as image:
                     width, height = image.size
                     tile = out / 'tiles' / published.with_suffix('.webp')
@@ -222,18 +243,25 @@ def main(destination=None):
                 items.append({
                     'id': published.as_posix(), 'group': folder,
                     'file': published.name, 'title': name_for(relative, catalog),
-                    'path': f'{sd_folder}/{published.name}',
+                    'path': f'{sd_folder}/{asset.name}',
                     'size': asset.stat().st_size,
                     'sha256': hashlib.sha256(asset.read_bytes()).hexdigest(),
                     'width': width, 'height': height,
                 })
+                if folder == 'model-images':
+                    original = out / published
+                    items[-1]['radioFile'] = asset.name
+                    with Image.open(original) as full:
+                        items[-1]['original'] = {'size': original.stat().st_size,
+                                                'sha256': hashlib.sha256(original.read_bytes()).hexdigest(),
+                                                'width': full.width, 'height': full.height}
         (out / 'catalog.json').write_text(json.dumps({'schema': 1, 'items': items}, indent=2) + '\n', encoding='utf-8')
         with ZipFile(out / 'packs/complete.zip', 'w') as combined:
             packed = {}
             reserved = {f'{sd_folder}/{p.name}'.casefold()
-                        for group, _, sd_folder, _ in COLLECTIONS for p in png_files(out / group)}
+                        for group, _, sd_folder, _ in COLLECTIONS for p in png_files(out / ('radio' if group == 'model-images' else group))}
             for folder, _, sd_folder, _ in COLLECTIONS:
-                for asset in png_files(out / folder):
+                for asset in png_files(out / ('radio' if folder == 'model-images' else folder)):
                     name = asset.name
                     member = f'{sd_folder}/{name}'
                     if member.casefold() in packed:

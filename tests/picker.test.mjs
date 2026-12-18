@@ -138,7 +138,7 @@ test('Add all survives a rejected ZIP and rechecks destinations against the veri
   assert(nodes['choose-sd'].disabled&&nodes.install.disabled);
   assert.match(nodes['artwork-summary'].textContent,/All 3 images selected/);
  });
- const alternate='IMAGES/KSE-'+image.sha256.slice(0,16)+'.png';
+ const alternate='IMAGES/K'+image.sha256.slice(0,9)+'.png';
  assert(f.nodes['artwork-selection'].children.some(li=>li.textContent.endsWith('/'+alternate)));
  assert.equal(f.nodes['artwork-grid'].children.filter(card=>card.children[0].checked).length,3);
  assert.equal(f.downloads.length,0);
@@ -281,4 +281,45 @@ test('selecting a different backup cannot erase a pending firmware attempt',asyn
   await f.pick('backup');f.confirm();await f.click('verify');
   assert.equal(f.nodes['completion-dialog'].open,true);
   assert.deepEqual(f.boot.writes,['KSE.UF2']);
+});
+
+test('Add all shows changed artwork paths and overwrite counts before backup and at skip confirmation',async()=>{
+ const art=await collection(),radio=await makeDemo(),[model,wall,start]=art.catalog.items;
+ const path=model.path.toLowerCase(),kept='IMAGES/splash.png';
+ const bytes=new TextEncoder().encode('Original image');
+ radio.files.set(kept,bytes);
+ radio.manifest.files.push({path:kept,sha256:await sha256(bytes),size:bytes.length});
+ radio.sd.files.set(kept,bytes);
+ radio.sd.files.set(path,bytes);
+ radio.sd.files.set(wall.path,bytes);
+ radio.sd.files.set(start.path,art.files.get(start.path));
+ const f=await setup('show-replacements',radio,art);
+ await f.click('add-all-artwork');await f.pick('sd');await f.pick('boot');await f.click('scan');
+ const n=f.nodes;
+ assert(!n['replace-images'].hidden);
+ assert.match(n['replace-count'].textContent,/2 existing image files will be replaced/);
+ assert.deepEqual(n['replace-files'].children.map(li=>li.textContent).sort(),[path,wall.path].sort());
+ assert(!n['plan-notes'].children.some(p=>p.textContent.includes('including matching filenames')));
+ await f.click('skip-backup');
+ assert(n['skip-backup-dialog'].open&&!n['skip-replacements'].hidden);
+ assert.match(n['skip-replacements'].textContent,/2 existing image files will be replaced.*cannot be restored/);
+ await f.click('cancel-skip-backup');await f.click('clear-artwork');
+ assert(n['replace-images'].hidden&&n['skip-replacements'].hidden);
+ assert.equal(f.sd.writes.length,0);
+});
+
+test('cancelling final readback cannot show success and can be retried without copying',async()=>{
+ const f=await setup('cancel-final');
+ await f.prepared();await f.pick('sd');await f.pick('boot');f.confirm();
+ const read=f.sd.read.bind(f.sd);
+ f.sd.read=async path=>{
+   if(path==='SCRIPTS/RF2/rf2.lua')f.nodes.cancel.onclick();
+   return read(path);
+ };
+ await f.click('verify');
+ assert.match(f.nodes['final-result'].textContent,/Verification cancelled/);
+ assert(!f.nodes['completion-dialog'].open&&f.nodes['manual-firmware'].disabled);
+ f.sd.read=read;await f.click('verify');
+ assert(f.nodes['completion-dialog'].open);
+ assert.deepEqual(f.boot.writes,['KSE.UF2']);
 });

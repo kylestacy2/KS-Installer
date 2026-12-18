@@ -65,11 +65,12 @@ test('Add all creates the radio folders, merges duplicate splash files and skips
 
 test('same-name personal image survives and the alternate copy is reused',async()=>{
   const {click,card,dirs,writes,files,list}=await fixture('collision');
-  const path='IMAGES/Test helicopter.png',personal=files.get(path).slice();personal[33]^=1;
+  const path='IMAGES/Test heli.png',personal=files.get(path).slice();personal[33]^=1;
   dirs.add('IMAGES');card.set(path,personal);
   await click();
   const alternate=writes.find(p=>!files.has(p));
   assert.match(alternate,/^IMAGES\/[^/]+\.png$/);
+  assert.ok(alternate.split('/').at(-1).length<=14);
   assert.deepEqual(card.get(alternate),files.get(path));
   assert.ok(list.names.some(name=>name.includes(alternate)));
   await click();

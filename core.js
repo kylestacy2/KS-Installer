@@ -1,20 +1,44 @@
-import {encode,utf8,sha256,safePath} from './zip.js';
+import {encode,utf8,sha256,safePath,matchesJournalRelease} from './zip.js';
 import {createBackupZip,verifyBackupZip} from './backup-zip.js';
 import {validateArtwork,artworkIdentity} from './artwork.js';
 export const JOURNAL='installation.json';
+const INSTALL_PLAN='installation-plan.json';
 export const UF2_FILENAME='KSE.UF2';
 export const FIRMWARE_PHASES=['firmware-copying','firmware-copied','firmware-check-required'];
+// The private distributor additionally pairs the SD with a verified
+// per-install UUID. Continue to honor that protection on journal recovery.
+export const CARD_RECEIPT='.kse-install-id';
+const receiptPattern=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+const isReceipt=path=>path.toLowerCase()===CARD_RECEIPT;
+async function readCardReceipt(sd,path=CARD_RECEIPT){
+  if(!await sd.exists(path))return null;
+  check((await sd.stat(path)).size<=36,'The installer receipt on the selected SD card is invalid.');
+  return utf8.decode(await sd.read(path));
+}
 const ROOTS=['SCRIPTS/RF2/','WIDGETS/KSETouch/','WIDGETS/RfTool/'];
 const protectedUser=p=>/^SCRIPTS\/RF2\/(PREFS\/|settings[^/]*\.(lua|luac)$|background_error\.log$)/i.test(p);
 export const ownProgram=p=>ROOTS.some(r=>p.toLowerCase().startsWith(r.toLowerCase()))&&!protectedUser(p)&&/\.(lua|luac)$/i.test(p);
 const legacy=p=>/^SCRIPTS\/TOOLS\/Flight Modifier\.(lua|luac)$/i.test(p);
 const hasExistingElrs=before=>Object.keys(before).some(p=>/^SCRIPTS\/TOOLS\/[^/]*(elrs|expresslrs)[^/]*\.(lua|luac)$/i.test(p));
 const preservedElrs=(path,hasElrs)=>hasElrs&&/elrs/i.test(path)&&/^SCRIPTS\/TOOLS\//i.test(path);
-// Themes and root image assets are additions only, including FAT case aliases.
-// Existing wallpapers/startup screens belong to the user even if names match.
+// Preserve existing themes/images including FAT aliases unless the user
+// explicitly selected that destination in the artwork picker.
 const preservedAsset=(path,existing)=>/^(?:THEMES|IMAGES)\//i.test(path)&&existing.has(path.toLowerCase());
 const check=(value,message)=>{if(!value)throw Error(message);};
 const pathKey=path=>safePath(path).toLowerCase();
+function checkPreservedFile(path,size){
+  check(size!==0,'Empty file at '+path+'. Keep a copy and restore the original before retrying. For an interrupted first install with no previous settings or artwork, move just that empty file off the SD card and scan again.');
+}
+function preservedFiles(manifest,existing,selected){
+  const paths=[];
+  for(const f of manifest.files){
+    const key=pathKey(f.path);
+    if(preservedAsset(f.path,existing)&&!selected.has(key)&&f.size!==0)paths.push(existing.get(key));
+  }
+  const settings=existing.get(pathKey(manifest.settings.path));
+  if(settings)paths.push(settings);
+  return paths;
+}
 function pathIndex(paths){
   const index=new Map();
   for(const path of paths){const key=pathKey(path);check(!index.has(key),'Ambiguous SD filename: '+path+' conflicts with '+index.get(key));index.set(key,path);}
@@ -58,6 +82,42 @@ export function parseUF2(bytes,{installer=false}={}){
   }
   for(let a=0x08000000;a<0x08010000;a+=256)check(blocks.has(a),'UF2 bootloader region is incomplete');
   check(blocks.has(0x90000000),'UF2 application is missing');return blocks;
+}
+// The EdgeTX version header lives in the first 1024 application bytes.
+// Follow its application blocks, never the (deliberately preserved) bootloader.
+const binaryText=new TextDecoder();
+function applicationVersion(blocks){
+  const addresses=[...blocks.keys()].filter(a=>a>=0x90000000).sort((a,b)=>a-b);
+  const header=new Uint8Array(1024);
+  for(const a of addresses.slice(0,4))if(a<0x90000400)header.set(blocks.get(a).data,a-0x90000000);
+  // KSE tags: 2.12.1-KS, 2.12.1-KS-Full-<build> and 2.12.1-KSE-Touch-<version>.
+  const match=binaryText.decode(header).match(/edgetx-tx16smk3-(\d+)\.(\d+)\.(\d+)(-KS[A-Za-z0-9.-]*)? ?\(/);
+  if(!match?.[4])return null;
+  const app=new Uint8Array(addresses.length*256);
+  let offset=0;
+  for(const a of addresses){app.set(blocks.get(a).data,offset);offset+=256;}
+  const version=match[1]+'.'+match[2]+'.'+match[3]+match[4];
+  const text=binaryText.decode(app);
+  const marker='\0VERS\x1f\x1b: '+version+' ';
+  const position=text.indexOf(marker);
+  const stamp=position<0?null:text.slice(Math.max(0,position-45),position)
+    .match(/TIME\x1f\x1b: (\d{2}:\d{2}:\d{2})\0DATE\x1f\x1b: (\d{4}-\d{2}-\d{2})$/);
+  return {version,parts:match.slice(1,4).map(Number),built:stamp?stamp[2]+'T'+stamp[1]:null};
+}
+function checkFirmwareOrder(current,target){
+  const installed=parseUF2(current),next=parseUF2(target,{installer:true});
+  const from=applicationVersion(installed);
+  if(!from)return; // Stock or no readable KSE version. Allow a normal install/recovery.
+  const to=applicationVersion(next);
+  const a=[...installed].filter(([address])=>address>=0x90000000);
+  if(a.length===[...next.keys()].filter(address=>address>=0x90000000).length &&
+     a.every(([address,block])=>next.has(address)&&equal(block.data,next.get(address).data)))return;
+  check(to&&from.built&&to.built,'Cannot compare the installed KSE firmware with this release. Use a verified newer release.');
+  const differentPart=from.parts.findIndex((value,index)=>value!==to.parts[index]);
+  check(differentPart>=0||from.built!==to.built,
+    'These KSE firmware images have identical version stamps but different application data. Use a release with a newer build stamp.');
+  const newer=differentPart>=0?to.parts[differentPart]>from.parts[differentPart]:to.built>from.built;
+  check(newer,'This release is not newer than the installed KSE firmware ('+from.version+', '+from.built+'). Use a newer release to update.');
 }
 const equal=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 // A UF2 volume can flash blocks before close() returns. Abort only releases the
@@ -125,17 +185,26 @@ export async function readRadioSettings(sd){
   check(/^board:\s*["']?tx16smk3["']?\s*$/im.test(utf8.decode(radio)),'Select the root of an existing MK3 radio SD card.');
   return radio;
 }
-export async function identify(sd,boot,{cancel,onStage}={}){
-  const info=utf8.decode(await boot.read('INFO_UF2.TXT'));
-  check(/^Board-ID:\s*tx16smk3\s*$/im.test(info),'Select the TX16S MK3 / MK3 MAX bootloader drive.');
+export async function identify(sd,boot,{cancel,onStage,useReceipt=false}={}){
+  const info=await boot.read('INFO_UF2.TXT');
+  check(/^Board-ID:\s*tx16smk3\s*$/im.test(utf8.decode(info)),'Select the TX16S MK3 / MK3 MAX bootloader drive.');
   const radio=await readRadioSettings(sd);
   onStage?.('Listing SD files');
-  const names=await sd.list({cancel});
+  let names=await sd.list({cancel});
   check(!cancel?.(),'Cancelled before completing the scan.');
   check(names.some(p=>/^MODELS\/[^/]+\.yml$/i.test(p)),'This folder has no EdgeTX models. Choose the SD card root.');
   onStage?.('Reading and checking current firmware');
   const firmware=await boot.read('CURRENT.UF2');parseUF2(firmware);
-  return {board:'tx16smk3',radioHash:await sha256(radio),firmwareHash:await sha256(firmware),firmware,info:encode(info),names};
+  const receiptPath=useReceipt&&names.find(isReceipt);
+  let cardReceipt=null;
+  if(receiptPath){
+    check((await sd.stat(receiptPath)).size===36,'The installer receipt on the selected SD card is invalid.');
+    cardReceipt=utf8.decode(await sd.read(receiptPath));
+    check(receiptPattern.test(cardReceipt),'The installer receipt on the selected SD card is invalid.');
+    names=names.filter(p=>!isReceipt(p));
+  }
+  return {board:'tx16smk3',radioHash:await sha256(radio),firmwareHash:await sha256(firmware),
+    firmware,info,names,cardReceipt,bootInfoHash:await sha256(info)};
 }
 // Fingerprint the same files at preview and immediately before writing.
 // Untouched bulk media/logs only need their paths and sizes until backup.
@@ -147,21 +216,22 @@ async function fingerprint(fs,path){
 }
 // Only read-only checks may overlap. Drain a failed batch before returning
 // control to the installer (especially before any rollback or drive change).
-async function checkFiles(items,inspect,accept,cancel){
+async function checkFiles(items,inspect,accept,cancel,cancelMessage='Cancelled before completing the preview.'){
   const width=4;
   for(let start=0;start<items.length;start+=width){
-    check(!cancel?.(),'Cancelled before completing the preview.');
+    check(!cancel?.(),cancelMessage);
     const batch=items.slice(start,start+width);
     const results=await Promise.allSettled(batch.map(inspect));
     for(let i=0;i<results.length;i++){
       const result=results[i];
       if(result.status==='rejected')throw result.reason;
-      check(!cancel?.(),'Cancelled before completing the preview.');
+      check(!cancel?.(),cancelMessage);
       accept(batch[i],result.value,start+i+1);
     }
   }
-  check(!cancel?.(),'Cancelled before completing the preview.');
+  check(!cancel?.(),cancelMessage);
 }
+const verifyCancelled='Verification cancelled. Verify again before using the radio.';
 export async function previewInventory(fs,manifest,{names,progress=()=>{},cancel=()=>false}={}){
   names=names||await fs.list({cancel});pathIndex(names);const result={},targets=new Set([...manifest.files.map(f=>pathKey(f.path)),pathKey(manifest.settings.path)]);let total=0;
   await checkFiles(names,async path=>{
@@ -189,14 +259,21 @@ export function buildPlan(manifest,before,{replaceAssets=[]}={}){
   const plan=[],notes=[];
   const existing=pathIndex(Object.keys(before));
   pathIndex([...manifest.files.map(f=>f.path),manifest.settings.path]);
+  // An interrupted create can leave a zero-byte file even after the tab
+  // closes. Its provenance is unknown. Never overwrite it or bless it as
+  // preserved data just because its filename exists.
+  for(const path of preservedFiles(manifest,existing,selected))checkPreservedFile(path,before[path].size);
   const hasElrs=hasExistingElrs(before);
+  // The private distributor also supports older packages that omit this
+  // independent tool and never opted in to removing the legacy copy.
+  const removeLegacy=!manifest.download&&!manifest.useCardReceipt;
   const packagePaths=new Set(manifest.files.map(f=>pathKey(f.path)));
   const add=(path,after)=>{path=existing.get(pathKey(path))||path;const prior=before[path]?.sha256||null;if(prior!==after)plan.push({path,before:prior,after,operation:after===null?'remove':prior?'update':'add'});};
   for(const f of manifest.files){
-    check(!/^RADIO\/|^MODELS\/|^flights-count/i.test(f.path),'Package contains protected radio files');
+    check(!isReceipt(f.path)&&!/^RADIO\/|^MODELS\/|^flights-count/i.test(f.path),'Package contains protected radio files');
     check(!protectedUser(f.path)||f.path==='SCRIPTS/RF2/PREFS/README.txt','Package contains personal preferences');
     if(preservedElrs(f.path,hasElrs)){notes.push('Your existing ExpressLRS tool will be kept.');continue;}
-    if(preservedAsset(f.path,existing)&&!selected.has(pathKey(f.path))){notes.push('Existing themes and images will be kept, including matching filenames.');continue;}
+    if(preservedAsset(f.path,existing)&&!selected.has(pathKey(f.path))){notes.push('Existing themes and images outside your selection will be kept.');continue;}
     add(f.path,f.sha256);
   }
   const settings=Object.keys(before).some(p=>/^SCRIPTS\/RF2\/settings(?:_backup|_pending)?\.lua$/i.test(p));
@@ -210,15 +287,18 @@ export function buildPlan(manifest,before,{replaceAssets=[]}={}){
     // only when the release no longer supplies it. Releases since 23 November
     // include a compatible Flight Modifier: removing it here deleted the file
     // (or, with an older copy, failed with "Duplicate install operation").
-    if(!keepElrs&&((ownProgram(p)&&!packagePaths.has(key))||compiled||(legacy(p)&&!packagePaths.has(key))))add(p,null);
+    if(!keepElrs&&((ownProgram(p)&&!packagePaths.has(key))||compiled||(removeLegacy&&legacy(p)&&!packagePaths.has(key))))add(p,null);
     if(/^SCRIPTS\/RF2\/settings(?:_backup|_pending)?\.luac$/i.test(p))add(p,null);
   }
   const keys=new Set();for(const op of plan){const key=pathKey(op.path);check(!keys.has(key),'Duplicate install operation');keys.add(key);}
-  return {operations:plan.sort((a,b)=>a.path.localeCompare(b.path)),notes:[...new Set(notes)]};
+  plan.sort((a,b)=>a.path.localeCompare(b.path));
+  const replacements=plan.filter(op=>op.operation==='update'&&selected.has(pathKey(op.path))).map(op=>op.path);
+  if(replacements.length)notes.push(replacements.length+' existing image file'+(replacements.length===1?'':'s')+' will be replaced.');
+  return {operations:plan,notes:[...new Set(notes)],replacements};
 }
-export async function verifyInventory(fs,expected,progress=()=>{},include=()=>true){
+export async function verifyInventory(fs,expected,progress=()=>{},include=()=>true,useReceipt=false){
   const reader=fs.readPass?.()??fs;
-  const names=await reader.list(),index=checkFileList(names,Object.keys(expected));
+  const names=(await reader.list()).filter(p=>!useReceipt||!isReceipt(p)),index=checkFileList(names,Object.keys(expected));
   const selected=names.filter(include);
   await checkFiles(selected,p=>fingerprint(reader,p),(p,entry,done)=>{
     check(entry.sha256===expected[index.get(pathKey(p))].sha256,'File changed or failed verification: '+p);
@@ -231,9 +311,37 @@ export function expectedAfter(before,operations){
   return after;
 }
 export async function writeVerified(fs,path,bytes,onCreate){await fs.write(path,bytes,onCreate);check(await sha256(await fs.read(path))===await sha256(bytes),'Write verification failed: '+path);}
+export async function loadJournal(backup){
+  let saved=JSON.parse(utf8.decode(await backup.read(JOURNAL)));
+  if(saved?.schema===2){
+    // SD writes are strictly ordered. A count is sufficient to recover every
+    // intended path from the immutable, verified plan, including a write
+    // whose stream had not yet opened at the time of a disconnect.
+    const {progress,digest}=saved;
+    check(progress&&await sha256(encode(JSON.stringify(progress)))===digest,'Damaged installation progress record.');
+    const plan=await backup.read(INSTALL_PLAN);
+    check(await sha256(plan)===progress.planSha256,'Installation plan is missing or damaged.');
+    saved=JSON.parse(utf8.decode(plan));
+    const {count,modified}=progress;
+    check(saved.phase==='installing'&&Array.isArray(saved.operations)&&saved.touched?.length===0&&
+      Number.isSafeInteger(count)&&count>=0&&count<=saved.operations.length,'Invalid installation progress.');
+    saved.touched=saved.operations.slice(0,count).map(op=>op.path);
+    if(modified!==undefined){
+      check(Number.isSafeInteger(modified)&&count>0&&saved.operations[count-1].before===null,'Invalid interrupted file creation.');
+      saved.creating={path:saved.touched.at(-1),modified};
+    }
+  }
+  return saved;
+}
+export async function readJournal(backup,manifest){
+  const saved=await loadJournal(backup);
+  check(matchesJournalRelease(saved,manifest),'Backup belongs to another installer release. Select the original release ZIP.');
+  return saved;
+}
 export class Installer {
   #unbackedJournal=null;
   #originalFirmware=null;
+  #planSha256=null;
   #artwork=[];
   #releasePaths;
   get backupSkipped(){return !!this.journal&&this.journal===this.#unbackedJournal;}
@@ -246,6 +354,9 @@ export class Installer {
     const settingsKey=pathKey(this.manifest.settings.path);
     if(!this.#releasePaths.has(settingsKey))this.#releasePaths.set(settingsKey,this.manifest.settings);
   }
+  get useReceipt(){
+    return !!(this.manifest.download||this.manifest.useCardReceipt||this.journal?.cardReceipt||Object.hasOwn(this.journal||{},'previousCardReceipt'));
+  }
   get artwork(){return structuredClone(this.#artwork);}
   get installManifest(){
     const selected=new Set(this.#artwork.map(f=>pathKey(f.path)));
@@ -256,7 +367,23 @@ export class Installer {
   async record(){
     // Opting out keeps only this tab's verification state, never a recovery file.
     if(this.backupSkipped)return;
-    await writeVerified(this.backup,JOURNAL,encode(JSON.stringify(this.journal,null,2)));
+    const j=this.journal;
+    if(j.phase==='installing'){
+      if(!this.#planSha256){
+        check(!j.touched.length&&!j.creating,'Invalid initial installation progress.');
+        const plan=encode(JSON.stringify(j));
+        await writeVerified(this.backup,INSTALL_PLAN,plan);
+        this.#planSha256=await sha256(plan);
+      }
+      const progress={planSha256:this.#planSha256,count:j.touched.length};
+      if(j.creating)progress.modified=j.creating.modified;
+      const digest=await sha256(encode(JSON.stringify(progress)));
+      await writeVerified(this.backup,JOURNAL,encode(JSON.stringify({schema:2,phase:'installing',progress,digest})));
+      return;
+    }
+    // A standalone schema 1 snapshot at phase boundaries keeps completed
+    // backups compatible with the existing recovery and verification tools.
+    await writeVerified(this.backup,JOURNAL,encode(JSON.stringify(j)));
   }
   async originalFirmware(){return this.backupSkipped?this.#originalFirmware:await this.backup.read('CURRENT.UF2');}
   checkpointIncludes(path,operations){
@@ -269,14 +396,15 @@ export class Installer {
     // media/log contents are backed up but not compared again; nothing there is written
     // unless it is an explicit, checksummed release/operation target.
     const operations=new Set((this.journal?.operations||[]).map(op=>pathKey(op.path)));
-    return verifyInventory(this.sd,expected,this.progress,p=>this.checkpointIncludes(p,operations));
+    return verifyInventory(this.sd,expected,this.progress,p=>this.checkpointIncludes(p,operations),this.useReceipt);
   }
   async scan({onStage}={}){return this.lock(async()=>{
     this.preview=this.before=this.plan=this.identity=this.journal=null;
     this.#unbackedJournal=this.#originalFirmware=null;
     const reader=this.sd.readPass?.()??this.sd;
     onStage?.('Identifying the radio');
-    this.identity=await identify(reader,this.boot,{cancel:this.cancel,onStage});
+    this.identity=await identify(reader,this.boot,{cancel:this.cancel,onStage,useReceipt:this.useReceipt});
+    if(this.useReceipt)checkFirmwareOrder(this.identity.firmware,this.files.get('@firmware'));
     onStage?.('Checking SD file sizes and checksums');
     const preview=await previewInventory(reader,this.installManifest,{names:this.identity.names,progress:this.progress,cancel:this.cancel});
     const radioPath=Object.keys(preview).find(p=>p.toLowerCase()==='radio/radio.yml');
@@ -287,8 +415,16 @@ export class Installer {
     for(const op of plan.operations)check(!preview[op.path]||/^[a-f0-9]{64}$/.test(preview[op.path].sha256),'Preview is missing an install-target checksum: '+op.path);
     this.preview=preview;this.plan=plan.operations;this.notes=plan.notes;
     const entries=Object.values(preview),deferred=entries.filter(f=>!f.sha256);
-    return {operations:this.plan,notes:this.notes,files:entries.length,bytes:entries.reduce((s,f)=>s+f.size,0),deferredFiles:deferred.length,deferredBytes:deferred.reduce((s,f)=>s+f.size,0)};
+    return {operations:this.plan,notes:this.notes,replacements:plan.replacements,files:entries.length,bytes:entries.reduce((s,f)=>s+f.size,0),deferredFiles:deferred.length,deferredBytes:deferred.reduce((s,f)=>s+f.size,0)};
   });}
+  newJournal(identity,before,operations){
+    const journal={schema:1,release:this.manifest.id,artwork:this.artwork,created:new Date().toISOString(),
+      board:identity.board,radioHash:identity.radioHash,firmwareHash:identity.firmwareHash,bootInfoHash:identity.bootInfoHash,
+      before,operations,touched:[],firmwareWritten:false};
+    if(this.manifest.zip)journal.packageSha256=this.manifest.zip.sha256;
+    if(this.useReceipt)journal.previousCardReceipt=identity.cardReceipt;
+    return journal;
+  }
   async skipBackup({confirmed=false}={}){return this.lock(async()=>{
     check(confirmed===true,'Confirm that you want to continue without a backup.');
     check(this.preview&&this.identity&&this.plan,'Scan the radio first.');
@@ -300,7 +436,7 @@ export class Installer {
     check(JSON.stringify(this.makePlan(before).operations)===JSON.stringify(this.plan),'The install plan changed. Scan again before installing.');
     check(!this.cancel(),'Preparation cancelled. Radio unchanged.');
     this.before=before;
-    this.journal=this.#unbackedJournal={schema:1,release:this.manifest.id,artwork:this.artwork,created:new Date().toISOString(),board:identity.board,radioHash:identity.radioHash,firmwareHash:identity.firmwareHash,before,operations:structuredClone(this.plan),touched:[],phase:'backup-skipped',backupSkipped:true,firmwareWritten:false};
+    this.journal=this.#unbackedJournal={...this.newJournal(identity,before,structuredClone(this.plan)),phase:'backup-skipped',backupSkipped:true};
     // A temporary firmware reference is needed to check the preserved bootloader.
     // It is never written to disk and cannot recover a closed-tab installation.
     this.#originalFirmware=identity.firmware;
@@ -312,8 +448,8 @@ export class Installer {
     check(!(await this.backup.list()).length,'Choose an empty backup folder.');
     this.before=this.journal=null;
     const reader=this.sd.readPass?.()??this.sd;
-    const identity=await identify(reader,this.boot,{cancel:this.cancel});
-    check(identity.radioHash===this.identity.radioHash&&identity.firmwareHash===this.identity.firmwareHash,'The selected radio changed. Scan again.');
+    const identity=await identify(reader,this.boot,{cancel:this.cancel,useReceipt:this.useReceipt});
+    check(identity.radioHash===this.identity.radioHash&&identity.firmwareHash===this.identity.firmwareHash&&identity.bootInfoHash===this.identity.bootInfoHash&&identity.cardReceipt===this.identity.cardReceipt,'The selected radio changed. Scan again.');
     const names=Object.keys(this.preview),before={};
     checkFileList(identity.names,names);
     this.status('Backing up and checking every SD file…','This process can take 10–20 minutes, depending on how much data is on your radio’s SD card. Keep the radio connected while every file is backed up and checked.');
@@ -330,7 +466,7 @@ export class Installer {
     check(JSON.stringify(this.makePlan(before).operations)===JSON.stringify(this.plan),'The install plan changed. Scan again before installing.');
     this.before=before;
     check(await sha256(await this.boot.read('CURRENT.UF2'))===this.identity.firmwareHash,'Firmware changed during backup.');
-    this.journal={schema:1,release:this.manifest.id,artwork:this.artwork,created:new Date().toISOString(),board:this.identity.board,radioHash:this.identity.radioHash,firmwareHash:this.identity.firmwareHash,before:this.before,operations:this.plan,touched:[],phase:'backup-incomplete',firmwareWritten:false};
+    this.journal={...this.newJournal(identity,before,this.plan),phase:'backup-incomplete'};
     try{
       const entries=[{path:'CURRENT.UF2',size:identity.firmware.length,sha256:identity.firmwareHash},{path:'INFO_UF2.TXT',size:identity.info.length,sha256:await sha256(identity.info)},...names.map(p=>({path:'SD/'+p,...this.before[p]}))];
       const metadata={schema:1,created:this.journal.created,board:identity.board,plannedRelease:this.manifest.id,firmware:{file:'CURRENT.UF2',sha256:identity.firmwareHash,description:'Exact firmware read from the radio before installation; may be stock EdgeTX or KS.'},files:entries};
@@ -358,7 +494,7 @@ export class Installer {
     return ownProgram(op.path)||legacy(op.path)||/^SCRIPTS\/RF2\/settings(?:_backup|_pending)?\.luac$/i.test(op.path)||(/\.luac$/i.test(op.path)&&this.manifest.files.some(f=>pathKey(f.path)===pathKey(op.path.slice(0,-1))));
   }
   async validateJournal({compareRadioSettings=true}={}){
-    const j=this.journal;check(j?.schema===1&&j.release===this.manifest.id&&j.board==='tx16smk3','Backup belongs to another installer release.');
+    const j=this.journal;check(matchesJournalRelease(j,this.manifest)&&j.board==='tx16smk3','Backup belongs to another installer release.');
     check(artworkIdentity(j.artwork||[])===artworkIdentity(this.#artwork),'Load the same verified artwork selection as this backup before continuing.');
     check(!j.backupSkipped||this.backupSkipped,'An installation without a backup cannot be resumed from a saved journal.');
     check(Array.isArray(j.operations)&&Array.isArray(j.touched)&&j.before&&typeof j.before==='object','Invalid recovery journal');
@@ -369,36 +505,91 @@ export class Installer {
     const radio=await this.sd.read('RADIO/radio.yml');
     if(compareRadioSettings)check(await sha256(radio)===j.radioHash,this.backupSkipped?'This SD card does not match the preview.':'This SD card does not match the backup.');
     else check(/^board:\s*["']?tx16smk3["']?\s*$/im.test(utf8.decode(radio)),'Select the root of an existing MK3 radio SD card.');
-    const info=utf8.decode(await this.boot.read('INFO_UF2.TXT'));check(/^Board-ID:\s*tx16smk3\s*$/im.test(info),'Wrong bootloader drive');
+    const info=await this.boot.read('INFO_UF2.TXT');
+    check(/^Board-ID:\s*tx16smk3\s*$/im.test(utf8.decode(info)),'Wrong bootloader drive');
+    if(j.bootInfoHash)check(await sha256(info)===j.bootInfoHash,'The bootloader drive differs from the one selected before installation.');
+  }
+  checkPreservedData(){
+    const before=this.journal.before,existing=pathIndex(Object.keys(before));
+    const selected=new Set(this.#artwork.map(item=>pathKey(item.path)));
+    for(const path of preservedFiles(this.installManifest,existing,selected))checkPreservedFile(path,before[path].size);
+  }
+  async validateCard(){
+    const j=this.journal;
+    if(j.cardReceipt){
+      check(receiptPattern.test(j.cardReceipt)&&j.cardReceipt===await readCardReceipt(this.sd),
+        'This SD card does not have the receipt for this installation. Reselect the original card.');
+      return;
+    }
+    // A journal from before receipts can still be recovered. The radio may
+    // rewrite settings on boot, so use the backed-up model files as a fallback.
+    const models=Object.entries(j.before).filter(([path])=>/^MODELS\/[^/]+\.yml$/i.test(path));
+    check(models.length,'The older backup has no model files to identify its SD card.');
+    for(const [path, entry] of models){
+      check(await this.sd.exists(path)&&await sha256(await this.sd.read(path))===entry.sha256,
+        'This SD card differs from the older backup. Reselect the original card or use the full backup instructions.');
+    }
+  }
+  async writeSD(path,bytes,creating){
+    let cleanup;
+    const onCreate=creating?async(modified,removeEmpty)=>{
+      cleanup=removeEmpty;
+      if(!isReceipt(path)){
+        this.journal.creating={path,modified};
+        await this.record();
+      }
+    }:undefined;
+    try{await writeVerified(this.sd,path,bytes,onCreate);}
+    catch(error){
+      // A backed-up install uses the durable rollback checks below.
+      if(this.backupSkipped&&cleanup)await cleanup().catch(()=>{});
+      throw error;
+    }
+    delete this.journal.creating;
   }
   async install(){return this.lock(async()=>{
     check(this.journal?.phase==='backup-verified'||(this.backupSkipped&&this.journal.phase==='backup-skipped'),'Complete a verified backup or confirm skipping it first.');await this.validateJournal();
+    this.checkPreservedData();
     if(!this.backupSkipped)await verifyBackupZip(this.backup,this.journal.archive,{progress:this.progress,cancel:this.cancel});
     await this.checkpoint(this.journal.before);
-    check(await sha256(await this.boot.read('CURRENT.UF2'))===this.journal.firmwareHash,this.backupSkipped?'Firmware changed since preview.':'Firmware changed since backup.');
+    const original=await this.boot.read('CURRENT.UF2');
+    check(await sha256(original)===this.journal.firmwareHash,this.backupSkipped?'Firmware changed since preview.':'Firmware changed since backup.');
     for(const op of this.journal.operations){
       if(op.before&&!this.backupSkipped)check(await sha256(await this.backup.read('SD/'+op.path))===op.before,'Backup is damaged: '+op.path);
-      if(op.after){const source=this.releaseFile(op.path)?.path;check(this.files.has(source)&&await sha256(this.files.get(source))===op.after,'Package changed: '+op.path);}
+      if(op.after){
+        const source=this.releaseFile(op.path)?.path,bytes=this.files.get(source);
+        check(bytes&&await sha256(bytes)===op.after,'Package changed: '+op.path);
+        if(source===this.manifest.settings.path||/\.png$/i.test(source))check(bytes.length,'Empty release file: '+source);
+      }
+    }
+    if(this.useReceipt){
+      checkFirmwareOrder(original,this.files.get('@firmware'));
+      const previous=await readCardReceipt(this.sd);
+      check(previous===null||receiptPattern.test(previous),'The installer receipt on the selected SD card is invalid.');
+      if(Object.hasOwn(this.journal,'previousCardReceipt'))check(previous===this.journal.previousCardReceipt,'The SD card differs from the one selected before installation.');
+      this.journal.previousCardReceipt=previous;
+      this.journal.cardReceipt=crypto.randomUUID();
     }
     check(!this.cancel(),'Installation cancelled before writing.');
     this.status('Installing and verifying SD files…','Firmware will copy automatically after the SD files pass verification. Keep the radio connected.');
+    this.#planSha256=null;
     this.journal.phase='installing';await this.record();
     try{
+      if(this.useReceipt){
+        check(!this.cancel(),'Installation cancelled.');
+        check(await readCardReceipt(this.sd)===this.journal.previousCardReceipt,'The SD card changed during installation.');
+        await this.writeSD(CARD_RECEIPT,encode(this.journal.cardReceipt),this.journal.previousCardReceipt===null);
+      }
       for(let i=0;i<this.journal.operations.length;i++){
         check(!this.cancel(),'Installation cancelled.');const op=this.journal.operations[i];
         this.journal.touched.push(op.path);await this.record(); // Intent persisted before changing a radio file.
-        if(op.after){
-          const onCreate=op.before===null ? async modified=>{
-            this.journal.creating={path:op.path,modified};
-            await this.record();
-          } : undefined;
-          await writeVerified(this.sd,op.path,this.files.get(this.releaseFile(op.path).path),onCreate);
-          delete this.journal.creating;
-        }else await this.sd.remove(op.path);
+        if(op.after)await this.writeSD(op.path,this.files.get(this.releaseFile(op.path).path),op.before===null);
+        else await this.sd.remove(op.path);
         this.progress(i+1,this.journal.operations.length,op.path);
       }
       await this.checkpoint(expectedAfter(this.journal.before,this.journal.operations));
       check(await sha256(await this.boot.read('CURRENT.UF2'))===this.journal.firmwareHash,'Firmware changed unexpectedly.');
+      if(this.useReceipt)await this.validateCard();
       this.journal.phase='sd-verified';await this.record();return this.journal;
     }catch(error){
       if(error.fileListDiff)this.journal.fileListDiff=error.fileListDiff;
@@ -417,6 +608,26 @@ export class Installer {
     check(await sha256(await this.boot.read('CURRENT.UF2'))===this.journal.firmwareHash,'Firmware has changed. Restore firmware and SD files together using the full backup instructions.');
     // A completed journal must never take ownership of a later user edit.
     if(this.journal.phase==='restored')return this.journal;
+    const currentReceipt=this.journal.cardReceipt?await readCardReceipt(this.sd):null;
+    if(this.journal.cardReceipt){
+      check(receiptPattern.test(this.journal.cardReceipt)&&
+        (this.journal.previousCardReceipt===null||receiptPattern.test(this.journal.previousCardReceipt)),
+        'Invalid SD card receipt in the recovery journal.');
+      const receiptNotWritten=this.journal.touched.length===0&&
+        (currentReceipt===this.journal.previousCardReceipt||
+         (currentReceipt!==null&&this.journal.cardReceipt.startsWith(currentReceipt)));
+      check(currentReceipt===this.journal.cardReceipt||receiptNotWritten,'The selected SD card differs from this recovery journal.');
+    }
+    if(this.useReceipt&&!this.journal.cardReceipt){
+      // Legacy backups have no receipt. Establish provenance with every
+      // untouched file before writing. Touched files are checked below.
+      const touched=new Set(this.journal.touched.map(pathKey));
+      const untouched=p=>!isReceipt(p)&&!touched.has(pathKey(p));
+      const names=(await this.sd.list()).filter(untouched);
+      const originals=checkFileList(names,Object.keys(this.journal.before).filter(untouched));
+      for(const path of names)check(await sha256(await this.sd.read(path))===this.journal.before[originals.get(pathKey(path))].sha256,
+        'This SD card differs from the older backup: '+path);
+    }
     const currentHash=async path=>await this.sd.exists(path)?sha256(await this.sd.read(path)):null;
     // Only the interrupted creation at the end of this journal can own a
     // placeholder. Check it again immediately before removing it on retry.
@@ -446,11 +657,22 @@ export class Installer {
       check(await matchesTarget(op,await currentHash(path)),'Restore conflict. File changed during recovery: '+path);
       if(original)await writeVerified(this.sd,path,original);else await this.sd.remove(path);
     }
-    await verifyInventory(this.sd,this.journal.before,this.progress);this.journal.phase='restored';await this.record();return this.journal;
+    await verifyInventory(this.sd,this.journal.before,this.progress,undefined,this.useReceipt);
+    if(this.journal.cardReceipt&&currentReceipt!==null&&currentReceipt!==this.journal.previousCardReceipt){
+      // Persist that all program files are restored before reverting the card
+      // receipt. A disconnect between these writes can safely resume cleanup.
+      this.journal.touched=[];
+      await this.record();
+      check(await readCardReceipt(this.sd)===currentReceipt,'The SD card changed during recovery.');
+      const previous=this.journal.previousCardReceipt;
+      if(previous===null)await this.sd.remove(CARD_RECEIPT);
+      else await writeVerified(this.sd,CARD_RECEIPT,encode(previous));
+    }
+    this.journal.phase='restored';await this.record();return this.journal;
   }
-  async restore(){return this.lock(async()=>{check(!this.backupSkipped,'Backup was skipped. No backup is available to restore.');this.journal=JSON.parse(utf8.decode(await this.backup.read(JOURNAL)));return this.rollback();});}
+  async restore(){return this.lock(async()=>{check(!this.backupSkipped,'Backup was skipped. No backup is available to restore.');this.journal=await readJournal(this.backup,this.manifest);return this.rollback();});}
   async copyFirmware(){return this.lock(async()=>{
-    if(!this.journal)this.journal=JSON.parse(utf8.decode(await this.backup.read(JOURNAL)));
+    if(!this.journal)this.journal=await readJournal(this.backup,this.manifest);
     check(this.manifest.firmwareWriteEnabled===true,'Firmware copying is disabled for this release.');
     check(this.journal.phase==='sd-verified'&&!this.journal.firmwareAttempt,'Complete the SD installation first. If firmware copying was already attempted, restart the radio in bootloader mode, reconnect USB and verify instead of copying again.');
     check(typeof this.boot?.copyFirmware==='function','This drive adapter cannot copy firmware.');
@@ -459,9 +681,13 @@ export class Installer {
     const target=this.files.get('@firmware')?.slice();
     check(target&&await sha256(target)===this.manifest.firmware.sha256,'Firmware checksum mismatch');parseUF2(target,{installer:true});
     await this.validateJournal();
+    this.checkPreservedData();
     if(!this.backupSkipped)await verifyBackupZip(this.backup,this.journal.archive,{progress:this.progress,cancel:this.cancel});
     await this.checkpoint(expectedAfter(this.journal.before,this.journal.operations));
-    check(await sha256(await this.boot.read('CURRENT.UF2'))===this.journal.firmwareHash,'Firmware changed since backup. '+restartRadio+' Verify before proceeding.');
+    if(this.useReceipt)await this.validateCard();
+    const original=await this.boot.read('CURRENT.UF2');
+    check(await sha256(original)===this.journal.firmwareHash,'Firmware changed since backup. '+restartRadio+' Verify before proceeding.');
+    if(this.useReceipt)checkFirmwareOrder(original,target);
     check(!this.cancel(),'Firmware copy cancelled before writing.');
     this.journal.phase='firmware-copying';this.journal.firmwareWritten=null;
     const attempt=this.journal.firmwareAttempt={file:UF2_FILENAME,sha256:this.manifest.firmware.sha256,started:new Date().toISOString(),totalBytes:target.length};
@@ -494,27 +720,38 @@ export class Installer {
     const targets=this.installManifest.files.filter(f=>!preservedElrs(f.path,hasElrs)&&(!preservedAsset(f.path,existing)||selected.has(pathKey(f.path))));
     if(this.journal.operations.some(op=>pathKey(op.path)===pathKey(this.manifest.settings.path)&&op.after!==null))targets.push(this.manifest.settings);
     const reader=this.sd.readPass?.()??this.sd;
+    // Personal data need not match the release but must not be a leftover
+    // placeholder, including when resuming a previous installer version.
+    for(const path of preservedFiles(this.installManifest,existing,selected))checkPreservedFile(path,(await reader.stat(path)).size);
     await checkFiles(targets,async f=>{
       try{return await fingerprint(reader,existing.get(pathKey(f.path))||safePath(f.path));}
       catch(error){throw Error('Cannot read installed file '+f.path+': '+error.message);}
     },(f,entry,done)=>{
       check(entry.sha256===f.sha256,'Installed file differs from the release: '+f.path);
       this.progress(done,targets.length,f.path);
-    });
+    },this.cancel,verifyCancelled);
     return targets.length;
   }
   async verifyFinal({reconnected=false}={}){return this.lock(async()=>{
-    if(!this.journal)this.journal=JSON.parse(utf8.decode(await this.backup.read(JOURNAL)));
+    if(!this.journal)this.journal=await readJournal(this.backup,this.manifest);
     check(['sd-verified','verified',...FIRMWARE_PHASES].includes(this.journal.phase),'SD installation has not completed.');
     check(!this.journal.firmwareAttempt||reconnected,'Reconnect after a full radio restart: unplug USB, turn the radio off, enter bootloader mode again, reconnect USB and reselect both drives before verifying firmware.');
     // A radio restart can rewrite radio.yml. It is user data, not an installed
     // program. Keep board/recovery validation without requiring its old hash.
     await this.validateJournal({compareRadioSettings:false});
+    if(this.useReceipt)await this.validateCard();
     const target=this.files.get('@firmware');check(target&&await sha256(target)===this.manifest.firmware.sha256,'Load the verified release first.');
+    check(!this.cancel(),verifyCancelled);
     const installedFiles=await this.verifyInstalledFiles();
     const current=await this.boot.read('CURRENT.UF2'),original=await this.originalFirmware();
     check(await sha256(original)===this.journal.firmwareHash,'Original firmware reference changed during verification.');
+    check(!this.cancel(),verifyCancelled);
     const result=verifyFirmware(current,original,target);
-    this.journal.phase='verified';this.journal.firmwareWritten=true;this.journal.verification={...result,installedFiles,sdScope:'installed-release-files',at:new Date().toISOString(),hardwareRuntimeVerified:false};await this.record();return this.journal;
+    this.finalizing=true;
+    try{
+      this.status('Recording verification…','Wait for the verification record to finish.');
+      this.journal.phase='verified';this.journal.firmwareWritten=true;this.journal.verification={...result,installedFiles,sdScope:'installed-release-files',at:new Date().toISOString(),hardwareRuntimeVerified:false};
+      await this.record();return this.journal;
+    }finally{this.finalizing=false;}
   });}
 }

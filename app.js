@@ -1,12 +1,13 @@
-import {loadPackage,encode,utf8} from './zip.js';
-import {Installer,parseUF2,JOURNAL,FIRMWARE_PHASES} from './core.js';
+import {bundle} from './distribution.js';
+import {loadPackage,loadRelease,encode} from './zip.js';
+import {Installer,parseUF2,JOURNAL,FIRMWARE_PHASES,loadJournal,readJournal} from './core.js';
 import {BrowserFS,separateHandles} from './fs.js';
 import {makeDemo} from './demo.js';
-import {loadCatalog,loadArtwork,selectArtwork,artworkIdentity,artworkThumbnailURL} from './artwork.js';
+import {loadCatalog,loadArtwork,selectArtwork,recoverArtwork,artworkThumbnailURL} from './artwork.js';
 const $=id=>document.getElementById(id);
 // pinned: the latest published release (release.json); release: the package in use.
 let pinned,release,files,sd,boot,backup,engine,demo=false,busy=false,cancel=false,scanned=false,backupReady=false,sdReady=false,complete=false,resumeReady=false,recoveryReady=false;
-const activity=[];let messageTimer,demoDrives,originalConfirmed=false;
+const activity=[];let downloadAbort,messageTimer,demoDrives,originalConfirmed=false;
 let artworkCatalog=null,artwork=[],artworkFiles=new Map(),artworkIds=new Set(),artworkControls=[];
 const sdPhases=['sd-verified','verified',...FIRMWARE_PHASES];
 const stepKeys=['release','radio','backup','sd','verify'];
@@ -67,6 +68,18 @@ function clearPreview(){
   clearManualRecovery();
   engine=null;scanned=backupReady=sdReady=complete=resumeReady=recoveryReady=false;
   $('plan').hidden=true;$('sd-result').textContent=initialInstallHint;
+  showReplacements([]);
+}
+function showReplacements(paths){
+  const warning=paths.length+' existing image file'+(paths.length===1?'':'s')+' will be replaced.';
+  $('replace-images').hidden=$('skip-replacements').hidden=!paths.length;
+  $('replace-count').textContent=warning+' Review filenames';
+  $('skip-replacements').textContent=warning+' Without a backup the originals cannot be restored.';
+  $('replace-files').replaceChildren();
+  for(const path of paths){
+    const li=document.createElement('li');
+    li.textContent=path;$('replace-files').append(li);
+  }
 }
 function reconnectRequired(){
   clearManualRecovery();
@@ -91,6 +104,9 @@ function progress(n,total){
 function draw(){
   const active=busy,ready=!!files,canUse=demo||supported();
   const skipped=!!engine?.backupSkipped,prepared=backupReady||skipPrepared();
+  if(bundle){
+    $('grab-latest').disabled=$('resume-backup').disabled=active||demo||!canUse||!!engine?.journal&&!complete;
+  }
   $('choose-zip').disabled=active||demo||!release||!canUse;
   const pending=firmwareAttempted(),connected=sd&&boot;
   for(const [id,enabled]of Object.entries({
@@ -108,7 +124,7 @@ function draw(){
   }))$(id).disabled=active||!enabled;
   $('choose-zip').disabled||=!!engine?.journal&&!complete;
   $('reconnected').disabled=active||!sd||!boot;
-  $('cancel').hidden=!active||engine?.journal?.phase==='firmware-copying';$('cancel').disabled=cancel;$('cancel').textContent=skipped?'Cancel':'Cancel safely';
+  $('cancel').hidden=!active||!!engine?.finalizing||engine?.journal?.phase==='firmware-copying';$('cancel').disabled=cancel;$('cancel').textContent=skipped?'Cancel':'Cancel safely';
   $('reconnect-step').hidden=!(sdReady||resumeReady);
   $('demo-reconnect').hidden=!demo||!pending||!!sd||!!boot;
   const labels={package:ready,radio:scanned,backup:backupReady,sd:sdReady,firmware:complete};
@@ -135,7 +151,7 @@ function draw(){
   $('add-all-artwork').textContent=allSelected?'All '+artworkIds.size+' selected':'Add all';
   $('add-all-artwork').classList.toggle('selected',allSelected);
   $('artwork-next').hidden=ready||!artwork.length;
-  $('artwork-next').textContent=canUse?'Choose EdgeTXKSE.zip in step 01 to continue with these images.':'Use desktop Chrome or Edge to install these images, or try the demo radio.';
+  $('artwork-next').textContent=canUse?'Load your release in step 01 to continue with these images.':'Use desktop Chrome or Edge to install these images, or try the demo radio.';
   $('continue-artwork').disabled=artworkLocked||!ready;
   $('continue-artwork').textContent=artwork.length?'Continue with selected images':'Continue without extra images';
   $('clear-artwork').disabled=artworkLocked||!artwork.length;
@@ -234,12 +250,11 @@ $('add-all-artwork').onclick=()=>openArtwork(true);
 $('clear-artwork').onclick=()=>changeArtwork(new Set());
 $('continue-artwork').onclick=()=>{if(busy||$('continue-artwork').disabled)return;$('step-artwork').open=false;showStep('radio');};
 $('artwork-search').oninput=filterArtwork;$('artwork-category').onchange=filterArtwork;
-async function restoreArtworkSelection(journal){
+async function restoreArtworkSelection(journal,candidate){
   if(journal.artwork===undefined||Array.isArray(journal.artwork)&&!journal.artwork.length){resetArtwork();engine=null;return;}
   if(!Array.isArray(journal.artwork))throw Error('Invalid saved artwork selection.');
   const catalog=await loadCatalog(),ids=new Set(journal.artwork.map(item=>item.id));
-  const chosen=selectArtwork(release,catalog.filter(item=>ids.has(item.id)));
-  if(artworkIdentity(chosen)!==artworkIdentity(journal.artwork))throw Error('This backup uses artwork that differs from the current collection. Keep your backup; do not start another flash. Use the original collection to resume, or restore from the full backup instructions.');
+  const chosen=recoverArtwork(candidate,catalog,journal.artwork);
   artworkCatalog=catalog;artwork=chosen;artworkIds=ids;artworkFiles=new Map();engine=null;
   // Recovery and final readback need trusted checksums, not image downloads.
   if(!$('artwork-panel').hidden)renderArtwork();
@@ -294,15 +309,46 @@ function acceptRelease({manifest,files:loaded,published}){
   log(published?'Release hash and all '+files.size+' install resources match '+release.id+'.'
     :'Package checked: all '+files.size+' install resources match its own SHA256SUMS.txt ('+release.firmwareTag+'). It is not the published release this page lists, so make sure it came from Kyle.');
 }
+// A private package has a loopback-only loader. Both distributions use
+// the same artwork, scan, write, manual-recovery and readback state machine.
+async function bundledRelease(id){
+  downloadAbort=new AbortController();
+  const options={signal:downloadAbort.signal,progress,verifyProgress:progress};
+  try{
+    const manifest=id===undefined?await bundle.fetchLatestRelease(options):await bundle.fetchRecoveryRelease(id,options);
+    const loaded=await bundle.downloadRelease(manifest,options);
+    if(cancel)throw Error('Download cancelled. Radio unchanged.');
+    return {manifest,files:loaded,published:true};
+  }finally{downloadAbort=null;}
+}
+if(bundle){
+  $('grab-latest').onclick=()=>{
+    if(!canLoadRelease())return;
+    return action('Checking the bundled release…',async()=>{
+      clearLoadedRelease();
+      const result=await bundledRelease();
+      acceptRelease(result);
+      pinned=result.manifest;
+    },'release');
+  };
+  $('resume-backup').onclick=()=>canLoadRelease()&&chooseFolder('backup','release','resume-backup');
+}
 $('choose-zip').onclick=()=>{if(canLoadRelease())$('zip').click();};
 $('zip').onchange=()=>{
   if(!canLoadRelease())return;
   const blob=$('zip').files[0];if(!blob)return;
   return action('Checking the release…',async()=>{
     clearLoadedRelease();
-    // Any KSE Touch EdgeTXKSE.zip: the published release is matched exactly,
-    // any other version against its own checksum list (zip.js loadPackage).
-    try{acceptRelease(await loadPackage(blob,pinned,{progress:(n,t)=>progress(n,t),cancel:()=>cancel,parseFirmware:bytes=>parseUF2(bytes,{installer:true})}));}
+    try{
+      if(bundle){
+        // The offline edition accepts only its pinned bundle or full ZIP.
+        const selected=blob.size===pinned.download?.size?{...pinned,zip:pinned.download}:pinned;
+        const loaded=await loadRelease(blob,selected,progress,()=>cancel);
+        acceptRelease({manifest:pinned,files:loaded,published:true});
+      }else{
+        acceptRelease(await loadPackage(blob,pinned,{progress,cancel:()=>cancel,parseFirmware:bytes=>parseUF2(bytes,{installer:true})}));
+      }
+    }
     finally{$('zip').value='';}
   },'release');
 };
@@ -331,8 +377,29 @@ function chooseFolder(kind,step,buttonId){
     clearManualRecovery();
     complete=false;
     if(kind==='sd'){sd=fs;$('reconnected').checked=false;}else if(kind==='boot'){boot=fs;$('reconnected').checked=false;}else{
-      backup=fs;backupReady=sdReady=resumeReady=recoveryReady=false;if(engine)engine.journal=null;
-      if(await fs.exists(JOURNAL)){const j=JSON.parse(utf8.decode(await fs.read(JOURNAL)));if(j.schema!==1||j.release!==release.id)throw Error('This backup belongs to another release.');await restoreArtworkSelection(j);getEngine().journal=j;journalState();scanned=true;complete=false;$('reconnected').checked=false;}
+      if(await fs.exists(JOURNAL)){
+        let archived;
+        if(bundle){
+          const saved=await loadJournal(fs);
+          if(!files||saved.release!==release?.id){
+            if(!saved.release)throw Error('Missing recovery release.');
+            stage('Checking the original release…','Loading the release used by this backup.');
+            archived=await bundledRelease(saved.release);
+            parseUF2(archived.files.get('@firmware'),{installer:true});
+          }
+        }
+        const candidate=archived?.manifest||release;
+        const j=await readJournal(fs,candidate);
+        await restoreArtworkSelection(j,candidate);
+        if(archived){release=candidate;files=archived.files;showRelease();}
+        backup=fs;
+        getEngine().journal=j;journalState();scanned=true;complete=false;$('reconnected').checked=false;
+        const selected=new Set(artwork.map(f=>f.path.toLowerCase()));
+        showReplacements(j.operations.filter(op=>op.operation==='update'&&selected.has(op.path.toLowerCase())).map(op=>op.path));
+      }else{
+        if(buttonId==='resume-backup')throw Error('Choose the original folder containing the backup journal.');
+        backup=fs;backupReady=sdReady=resumeReady=recoveryReady=false;if(engine)engine.journal=null;
+      }
     }
     if(kind!=='backup'&&(!engine?.journal||skipPrepared()))clearPreview();
     stage('Folder selected.',sdReady?(firmwareAttempted()?'Select both drives here in step 05, confirm the radio restart, then verify.':'Continue the update in step 04 to copy the firmware after its preflight checks.'):'Check the radio, or continue a verification/recovery using the same radio and backup.');log('Selected '+kind+': '+fs.name);
@@ -360,6 +427,7 @@ $('scan').onclick=()=>action('Checking the radio…',async()=>{
     if(title){progress(0,1);stage(title+'…','Keep the radio connected. This check only reads files.');}
   }
   const summary=await getEngine().scan({onStage});onStage();scanned=true;
+  showReplacements(summary.replacements);
   $('plan').hidden=false;$('plan-summary').textContent=summary.operations.length+' file changes · '+summary.files+' existing files · '+(summary.bytes/1048576).toFixed(1)+' MB of SD files to back up';
   $('plan-files').replaceChildren();for(const op of summary.operations){const li=document.createElement('li');li.textContent=op.operation.toUpperCase()+'  '+op.path;$('plan-files').append(li);}
   $('plan-notes').replaceChildren();for(const text of summary.notes){const p=document.createElement('p');p.textContent=text;$('plan-notes').append(p);}
@@ -407,7 +475,7 @@ $('install').onclick=()=>action('Installing the update…',async()=>{
     if(firmwareAttempted())reconnectRequired();
   }
 },'sd');
-$('cancel').onclick=()=>{cancel=true;draw();log('Cancellation requested. Waiting for the current file operation to finish.');};
+$('cancel').onclick=()=>{cancel=true;downloadAbort?.abort();draw();log('Cancellation requested. Waiting for the current file operation to finish.');};
 $('demo-reconnect').onclick=()=>{
   if(!demo||!demoDrives||busy)return;
   ({sd,boot}=demoDrives);demoDrives=null;$('reconnected').checked=true;revealStep='verify';
@@ -432,7 +500,7 @@ $('verify').onclick=()=>action('Verifying installed files and firmware…',async
 },'verify');
 $('restore').onclick=()=>{
   if(!confirm('Restore the previous SD program files from this backup? This does not restore firmware.'))return;
-  action('Restoring the previous SD files…',async()=>{
+  return action('Restoring the previous SD files…',async()=>{
     await getEngine().restore();backupReady=sdReady=complete=scanned=false;stage('Previous SD files restored.','The SD matches your backup. Firmware was not changed by the installer.');log('Previous SD files restored and verified.');
   },'backup');
 };

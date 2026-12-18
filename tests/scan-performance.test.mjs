@@ -94,7 +94,8 @@ test('final readback shares only parent lookups and opens every target again on 
   assert.equal(calls.lists,lists);
   assert.deepEqual(calls.folders,[...new Set(calls.folders)]);
   const paths=demo.manifest.files.map(f=>f.path).sort();
-  assert.deepEqual(calls.files.sort(),paths);assert.deepEqual(calls.reads.sort(),paths);
+  // Existing settings are checked for empty placeholders by metadata only.
+  assert.deepEqual(calls.files.sort(),[...paths,demo.manifest.settings.path].sort());assert.deepEqual(calls.reads.sort(),paths);
   put(paths[0],encode('replaced'));
   await assert.rejects(engine.verifyInstalledFiles(),/Installed file differs/);
   assert.equal(calls.files.filter(p=>p===paths[0]).length,2);

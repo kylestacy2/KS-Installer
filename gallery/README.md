@@ -12,11 +12,11 @@ This action leaves firmware and appearance settings alone. When installing a fir
 
 | Collection | Files to copy onto the radio |
 | --- | --- |
-| [Model images](model-images/) | Full-size aircraft PNGs in `/IMAGES/`. Match the filename to the aircraft name for KSE Touch's automatic lookup. |
+| [Model images](model-images/) | Radio PNGs in `/IMAGES/`. Select the short filename in the model image picker if automatic matching misses your aircraft. |
 | [Wallpapers](wallpapers/) | 800 × 480 backgrounds in `/IMAGES/Wallpapers/`. Choose **Appearance → Wallpaper & Startup** and apply the background. |
 | [Startup screens](startup-screens/) | 800 × 480 splash screens in `/IMAGES/Wallpapers/`. Choose and apply the startup image on the same settings page. |
 
-Use **Download PNG** on a card or preview page to save one image. Each collection has a ZIP. **Download all images** includes all three collections. Unzip a pack and merge its `IMAGES` folder into your SD card. The model pack preserves full-size originals and their filenames. A compact 192 × 114 thumbnail with a short filename is available on each model's preview page for the EdgeTX model picker.
+Use **Download PNG** on a card or preview page to save one image. Each collection has a ZIP. **Download all images** includes all three collections. Unzip a pack and merge its `IMAGES` folder into your SD card. The model pack fits aircraft within 800 × 480 while preserving proportions and transparency. Each preview page also offers the full-size original and a 192 × 114 thumbnail for the EdgeTX model picker.
 
 For transparent tiles on the radio, set **Dashboard → Options → Dashboard theme** to **Transparent** and turn off shared theme matching. For a standard EdgeTX theme, save a copy of its current background and place your chosen wallpaper in the theme folder as `background_800x480.png`.
 

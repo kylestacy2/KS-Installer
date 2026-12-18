@@ -5,8 +5,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {loadPackage,PACKAGE_FIRMWARE,PACKAGE_SETTINGS} from '../zip.js';
-import {parseUF2} from '../core.js';
+import {loadPackage,PACKAGE_FIRMWARE,PACKAGE_SETTINGS,encode,matchesJournalRelease} from '../zip.js';
+import {Installer,JOURNAL,readJournal,parseUF2} from '../core.js';
+import {makeDemo} from '../demo.js';
 
 const pinned=JSON.parse(await readFile(new URL('../release.json',import.meta.url)));
 const enc=s=>new TextEncoder().encode(s);
@@ -122,4 +123,55 @@ test('the pinned release still matches exactly; the same ZIP is also accepted wh
     assert.deepEqual(other.manifest.files.map(key).sort(),pinned.files.map(key).sort());
     assert.equal(other.manifest.firmware.sha256,pinned.firmware.sha256);
   }
+});
+
+
+test('a backup survives a new default release and keeps full archive identity',async()=>{
+  const blob=ksePackage(),other=await loadPackage(blob,pinned,{parseFirmware});
+  const published=await loadPackage(blob,{...other.manifest,id:'v1.0.1-dev'},{parseFirmware});
+  const changed=await loadPackage(ksePackage({sd:{'SD-CARD/SCRIPTS/RF2/rf2.lua':'-- different'}}),pinned,{parseFirmware});
+  for(const [first,second] of [[published,other],[other,published]]){
+    const drives=await makeDemo();
+    const a=new Installer({...drives,...first});
+    await a.scan();await a.createBackup();
+    const journal=await readJournal(drives.backup,second.manifest);
+    assert.equal(journal.packageSha256,first.manifest.zip.sha256);
+    const mismatched={...changed.manifest,id:first.manifest.id};
+    await assert.rejects(readJournal(drives.backup,mismatched),/another installer release/);
+    const b=new Installer({...drives,...second});b.journal=journal;
+    await b.install();
+    await new Installer({...drives,...first}).copyFirmware();
+    const result=await new Installer({...drives,...second}).verifyFinal({reconnected:true});
+    assert.equal(result.phase,'verified');
+  }
+});
+
+test('legacy 1.0.9-dev backups accept only the exact historic digest after a pin change',async()=>{
+  const drives=await makeDemo(),id='v1.0.9-dev';
+  const hash='e770feab36d122dc5257a8a567a933cca4ef31f9fb4cd91e61cdd7b1d0446b2a';
+  const first={...drives.manifest,id,zip:{sha256:hash}};
+  const reloaded={...first,id:'package-1.0.9-dev-e770feab'};
+  const a=new Installer({...drives,manifest:first});
+  await a.scan();await a.createBackup();await a.install();
+  const legacy=structuredClone(a.journal);delete legacy.packageSha256;
+  drives.backup.files.set(JOURNAL,encode(JSON.stringify(legacy)));
+  assert.equal((await readJournal(drives.backup,reloaded)).release,id);
+  assert(matchesJournalRelease({...legacy,release:reloaded.id},first));
+  const wrong={...reloaded,zip:{sha256:hash.slice(0,8)+'0'.repeat(56)}};
+  await assert.rejects(new Installer({...drives,manifest:wrong}).restore(),/another installer release/);
+  assert.equal((await new Installer({...drives,manifest:reloaded}).restore()).phase,'restored');
+});
+
+test('the two historic v1.0 releases cannot be substituted for each other',()=>{
+  const first={id:'v1.0',zip:{sha256:'ac5a59276b1953dc608d7a28b5008591332585a50f51a86f5a31c4bc139194ac'}};
+  const other={id:'v1.0',zip:{sha256:'0df305737539481be207e3e525c1a9e1b6bd75c5d32ff4807caabeb55ccee963'}};
+  const path='Widgets/KSETouch/layoutEditor.lua';
+  const journal={schema:1,release:'v1.0',operations:[],before:{}};
+  assert(!matchesJournalRelease(journal,first));
+  journal.before[path]={sha256:'62be2db3c0ad1730dfa62547d5a988ec31205c49bd95104a07d5e4e0e4b38e51'};
+  assert(matchesJournalRelease(journal,other));
+  assert(!matchesJournalRelease(journal,first));
+  journal.operations.push({path,after:'a5f95a7d07139c67fd4efeb8365597cf11eafa782b5811dafeaa24dab34aca0b'});
+  assert(matchesJournalRelease(journal,first));
+  assert(!matchesJournalRelease(journal,other));
 });

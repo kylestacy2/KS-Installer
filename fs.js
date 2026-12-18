@@ -81,7 +81,16 @@ export class BrowserFS {
       // getFileHandle creates an empty entry even if createWritable fails.
       const file=await handle.getFile();
       if(file.size!==0)throw Error('File changed during creation: '+path);
-      await onCreate(file.lastModified);
+      // If a new file could not be written, only the still-empty entry we
+      // just created is eligible for cleanup. An unplug or ambiguous handle
+      // leaves it for inspection on the next scan.
+      await onCreate(file.lastModified,async()=>{
+        if(!Number.isSafeInteger(file.lastModified))return;
+        const current=await this.file(path);
+        if(current!==handle&&!(await handle.isSameEntry(current)))return;
+        const latest=await current.getFile();
+        if(latest.size===0&&latest.lastModified===file.lastModified)await this.remove(path);
+      });
     }
     return handle.createWritable();
   }

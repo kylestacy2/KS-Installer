@@ -77,7 +77,10 @@ class GalleryTests(unittest.TestCase):
         with Image.open(next((out / 'thumbnails').glob('*.png'))) as image:
             self.assertEqual(image.size, (192, 114))
         with ZipFile(out / 'packs/model-images.zip') as archive:
-            self.assertEqual(archive.read('IMAGES/Nimbus Blue-Purple.png'), original)
+            name = archive.namelist()[0]
+            self.assertLessEqual(len(Path(name).name.encode()), 14)
+            self.assertEqual(archive.read(name), (out / 'radio' / Path(name).name).read_bytes())
+            self.assertNotEqual(archive.read(name), original)
         detail = (out / 'preview/model-images/Nimbus Blue-Purple.html').read_text()
         self.assertIn('../../../site-nav.css', detail)
         self.assertIn('src="../../preview.js"', detail)
@@ -88,6 +91,10 @@ class GalleryTests(unittest.TestCase):
         self.assertEqual(len(catalog['items']), 3)
         for item in catalog['items']:
             image_path = out / item['id']
+            if item['group'] == 'model-images':
+                self.assertEqual(item['original'], {'width': 1200, 'height': 700, 'size': len(original),
+                                                    'sha256': hashlib.sha256(original).hexdigest()})
+                image_path = out / 'radio' / item['radioFile']
             self.assertEqual(item['sha256'], hashlib.sha256(image_path.read_bytes()).hexdigest())
             self.assertEqual(item['size'], image_path.stat().st_size)
             with Image.open(image_path) as image:
@@ -95,7 +102,51 @@ class GalleryTests(unittest.TestCase):
             with Image.open(out / 'tiles' / Path(item['id']).with_suffix('.webp')) as tile:
                 self.assertLessEqual(tile.width, 320)
                 self.assertLessEqual(tile.height, 192)
-        self.assertEqual(catalog['items'][1]['path'], 'IMAGES/Nimbus Blue-Purple.png')
+        self.assertEqual(catalog['items'][1]['path'], name)
+
+    def test_radio_png_bounds_and_alpha_preserve_originals(self):
+        for w in (2047, 2048, 2170):
+            self.image(self.root / f'model-images/Long name {w}.png', (w, 725))
+        gallery.main()
+        site = self.root / '_site'
+        with ZipFile(site / 'packs/complete.zip') as archive:
+            for item in json.loads((site / 'catalog.json').read_text())['items']:
+                radio = site / 'radio' / item['radioFile']
+                self.assertEqual(archive.read(item['path']), radio.read_bytes())
+                self.assertLessEqual(len(radio.name.encode()), 14)
+                with Image.open(radio) as image, Image.open(site / item['id']) as original:
+                    self.assertEqual(original.width, int(Path(item['file']).stem.split()[-1]))
+                    self.assertEqual(image.width, 800)
+                    self.assertEqual(image.getpixel((10, 10))[3], 130)
+                    self.assertEqual((item['width'], item['height']), image.size)
+                self.assertEqual(item['sha256'], hashlib.sha256(radio.read_bytes()).hexdigest())
+
+    def test_radio_png_fits_both_axes_without_upscaling_or_reencoding_small_files(self):
+        sizes = [(800, 480), (480, 272), (1666, 944), (1199, 362), (360, 740)]
+        for w, h in sizes:
+            self.image(self.root / f'model-images/plane{w}.png', (w, h))
+        gallery.main()
+        site = self.root / '_site'
+        for item in json.loads((site / 'catalog.json').read_text())['items']:
+            w, h = item['original']['width'], item['original']['height']
+            radio = site / 'radio' / item['radioFile']
+            with Image.open(radio) as image:
+                self.assertLessEqual(image.width, 800)
+                self.assertLessEqual(image.height, 480)
+                self.assertAlmostEqual(image.width * h, image.height * w, delta=max(w, h))
+                self.assertEqual(image.getpixel((10, 10))[3], 130)
+                if w <= 800 and h <= 480:
+                    self.assertEqual(image.size, (w, h))
+                    self.assertEqual(radio.read_bytes(), (site / item['id']).read_bytes())
+                else:
+                    self.assertTrue(image.width == 800 or image.height == 480)
+
+    def test_radio_alias_collision_stops_build(self):
+        self.image(self.root / 'model-images/Some long name.png')
+        self.image(self.root / 'model-images/DUP.png')
+        (self.root / 'catalog.csv').write_text('path,title,radio_name\nmodel-images/Some long name.png,Name,dup\nmodel-images/DUP.png,Dup,short\n')
+        with self.assertRaisesRegex(ValueError, 'Duplicate radio filename'):
+            gallery.main()
 
     def test_combined_pack_deduplicates_same_content_and_retains_different_collisions(self):
         self.image(self.root / 'wallpapers/Same.png')

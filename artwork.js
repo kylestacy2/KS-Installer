@@ -4,6 +4,10 @@ const groups=['model-images','wallpapers','startup-screens'];
 const check=(ok,message)=>{if(!ok)throw Error(message);};
 const hash=/^[a-f0-9]{64}$/;
 const filename=/^[^/\\\x00-\x1f\x7f:*?"<>|]+\.png$/i;
+// EdgeTX includes the extension in the 14-byte bitmap field. LVGL uses
+// 11 bits per dimension, even if the desktop preview accepts larger PNGs.
+const radioName=name=>filename.test(name)&&!name.startsWith('.')&&new TextEncoder().encode(name).length<=14;
+const fitsRadio=item=>[item.width,item.height].every(n=>Number.isInteger(n)&&n>0&&n<=2047);
 const MAX_FILE=16*1024*1024,MAX_TOTAL=128*1024*1024;
 
 export function validateArtwork(items){
@@ -29,33 +33,71 @@ export function validateCatalog(value){
     validateArtwork([item]);
     check(groups.includes(item.group)&&typeof item.title==='string'&&item.title.length>0&&item.title.length<=200&&!ids.has(item.id),'Invalid artwork collection entry.');
     check(item.id===item.group+'/'+item.file&&filename.test(item.file)&&!item.file.startsWith('.'),'Invalid artwork collection filename.');
-    check(item.path===(item.group==='model-images'?'IMAGES/':'IMAGES/Wallpapers/')+item.file,'Invalid artwork destination.');
-    check(Number.isInteger(item.width)&&item.width>0&&item.width<=8192&&Number.isInteger(item.height)&&item.height>0&&item.height<=8192,'Invalid image dimensions.');
+    const model=item.group==='model-images',name=item.radioFile??item.file;
+    check(model?typeof name==='string'&&radioName(name):item.radioFile===undefined,'Invalid radio image filename.');
+    check(item.path===(model?'IMAGES/':'IMAGES/Wallpapers/')+name,'Invalid artwork destination.');
+    check(fitsRadio(item),'Invalid image dimensions.');
     if(item.group!=='model-images')check(item.width===800&&item.height===480,'Wallpaper and startup images must be 800 × 480.');
     ids.add(item.id);
   }
   return value.items;
 }
 
-export const artworkURL=item=>'./gallery/'+item.group+'/'+encodeURIComponent(item.file);
+export const artworkURL=item=>item.radioFile?'./gallery/radio/'+encodeURIComponent(item.radioFile):'./gallery/'+item.group+'/'+encodeURIComponent(item.file);
 export const artworkThumbnailURL=item=>'./gallery/tiles/'+item.group+'/'+encodeURIComponent(item.file.replace(/\.png$/i,'.webp'));
 export const artworkIdentity=items=>JSON.stringify(validateArtwork(items).map(({id,path,size,sha256})=>({id,path,size,sha256})).sort((a,b)=>a.id.localeCompare(b.id)));
 
 // Keep the release manifest untouched. A gallery image with different bytes at
 // a release-owned name gets a separate destination; it cannot replace a pin.
+export function alternatePath(item,legacy=false){
+  const folder=item.path.slice(0,item.path.lastIndexOf('/')+1);
+  return folder+(item.group==='model-images'&&!legacy?'K'+item.sha256.slice(0,9):'KSE-'+item.sha256.slice(0,16))+'.png';
+}
+
 export function selectArtwork(manifest,items){
+  return destinations(manifest,items,false);
+}
+function destinations(manifest,items,legacy){
+
   const used=new Map(manifest.files.map(f=>[f.path.toLowerCase(),f.sha256])),selected=new Map(),result=[];
   for(const item of [...items].sort((a,b)=>a.id.localeCompare(b.id))){
     let path=item.path;
     if(used.has(path.toLowerCase())&&used.get(path.toLowerCase())!==item.sha256){
-      const folder=path.slice(0,path.lastIndexOf('/')+1);
-      path=folder+'KSE-'+item.sha256.slice(0,16)+'.png';
+      path=alternatePath(item,legacy);
     }
     check(!used.has(path.toLowerCase())||used.get(path.toLowerCase())===item.sha256,'Conflicting artwork destination.');
     if(selected.has(path.toLowerCase()))continue; // Identical wallpaper/startup duplicates.
     result.push({...item,path});selected.set(path.toLowerCase(),item.sha256);used.set(path.toLowerCase(),item.sha256);
   }
   return validateArtwork(result);
+}
+
+// Restore identities from the trusted catalog only. Old installations used
+// the original model PNG and full filename. Never use the backup as a source
+// of permitted destinations, and never install the oversize legacy images.
+export function recoverArtwork(manifest,catalog,saved){
+  const identity=artworkIdentity(saved);
+  const ids=new Set(saved.map(item=>item.id));
+  const items=catalog.filter(item=>ids.has(item.id));
+  const current=selectArtwork(manifest,items);
+  if(artworkIdentity(current)===identity)return current;
+  // The previous short-name gallery copied originals up to LVGL's 11-bit
+  // limit. Recover that complete generation using trusted catalog metadata.
+  // An interrupted SD copy must fetch the original PNG and verify its hash.
+  const previous=selectArtwork(manifest,items.map(item=>{
+    const original=item.original;
+    if(!item.radioFile||!original||!fitsRadio(original)||
+       (original.width<=800&&original.height<=480))return item;
+    return {...item,radioFile:undefined,sha256:original.sha256,size:original.size,
+      width:original.width,height:original.height};
+  }));
+  if(artworkIdentity(previous)===identity)return previous;
+  const old=destinations(manifest,items.map(item=>{
+    if(!item.radioFile||!item.original)return item;
+    return {...item,path:'IMAGES/'+item.file,sha256:item.original.sha256,size:item.original.size};
+  }),true);
+  if(artworkIdentity(old)===identity)return old;
+  throw Error('This backup uses artwork that differs from the current collection. Keep your backup and use the original collection to resume.');
 }
 
 export async function loadCatalog(fetcher=fetch){
@@ -68,6 +110,8 @@ export async function loadArtwork(items,{fetcher=fetch,cancel=()=>false,progress
   validateArtwork(items);const files=new Map();
   for(let i=0;i<items.length;i++){
     const item=items[i];check(!cancel(),'Artwork download cancelled. No radio files changed.');
+    check(fitsRadio(item),'Invalid image dimensions.');
+    if(item.group==='model-images')check(radioName(item.path.split('/').at(-1)),'Invalid radio image filename.');
     const response=await fetcher(artworkURL(item),{cache:'no-store'});
     check(response.ok,'Cannot download '+item.title+'. Retry or clear your artwork selection.');
     const bytes=new Uint8Array(await response.arrayBuffer());

@@ -150,3 +150,63 @@ export async function loadPackage(blob,pinned,{progress=()=>{},cancel=()=>false,
     ...parts,firmwareWriteEnabled:true,firmwareTag:identity.tag};
   return {manifest,files:loaded,published:false};
 }
+
+// Before ZIP digests were stored in journals, pinned installations only
+// recorded the display ID. Retain the unambiguous hashes from the public
+// release.json history.
+const legacyPins=new Map([
+  ['v1.0.10-dev','37e5b7962e93a7117b4a15aac05b89b2a94250bd9bec1f1be0dab98d569fe297'],
+  ['v1.0.9-dev','e770feab36d122dc5257a8a567a933cca4ef31f9fb4cd91e61cdd7b1d0446b2a'],
+  ['v1.0.8-dev','46ea82df60264a99956c819656baef740880396780e452320a7f1aa3092a4cd5'],
+  ['v1.0.7-dev','7d70f029d67d13621477eb8f7d1aec9b6bc06762564e5a1a9f3e92266968ab08'],
+  ['v1.0.6-dev','152d370e4812904b797a28903711ccc095714446adb5b5360857df1ee28d12d5'],
+  ['v1.0.5-dev','318e684861ccb5ea2eca7d464bd3c95c6cd1de98bb5fb3767225774a65294b9d'],
+  ['v1.0.4-dev','e0d835f1078a86e6eae7dc16c2cc085b14b9e91d09518678a5e81f6c07d4e0d6'],
+  ['v1.0.3-dev','11c5089b67153953572998e6d1546b1a34764ba79935d02a87b448a151b5e719'],
+  ['v1.0.2-dev','bdc2822b45abacd822e1d4fe7a8a95929c4810b6fb2fd35277259dc6ff86ed40'],
+  ['v1.0.1-dev','90aebc1a49e6cfab47be7ca11d5182b599857e3f8cce01b4b84e96de43985031'],
+  ['v1.0.0-dev','a8c3398360f2c2ff36b89746d3819f4ac63bcac3388796ead2acdefa0af03de3'],
+  ['trial-2026-11-25-ui-refresh','1af1551a9cba92e80873df4b6f5cb2db1045fdfa07d8f86e19dcc09e58e61dd5'],
+  ['trial-2026-11-25-fixed-wing-wizard','2c51e59dae36d4dd4fdc17e9fdd85a94a147cc4b592a269e78188858a06e9ad5'],
+  ['trial-2026-11-17-startup','a8aa49bb4abb64143a90dc4b37c8be8fd6cc770cbd5d6916fd14f1f5768f9296'],
+  ['trial-2026-11-14-themes','04ca493f4c891b78320a4e3eabcb916580c0618d1047feda2a04d1b0f16ed535'],
+  ['trial-2026-11-13-sys','cda7e6f581a1d0b66a3b87f8d2d61e74c6793353d86b53b3046e9f043e9c8b37'],
+  ['trial-2026-11-13-usb','3bda301e63d4b91160270842e83d2f01f550ab406b49ae2931a84758f1ac39f8'],
+  ['trial-2026-11-12-fixed-wing','b962f17fff1d04c996a04d9f76f0da2c64b1a29a8eac582a72ba5bdbb308f64e'],
+  ['trial-2026-11-12','e7943ff2934151e35bf1ee1ce566ff353c9bdb6556b0674007731507bb20beb8'],
+  ['trial-2026-11-11','c6972b06e7753b4487c7a85faa94f35f5888b1c3043fecc703739ccd17482147'],
+  ['trial-2026-11-08','49aed9404f86783e12a5d2ba2ec9ffe544edd7185218cf36a050c6f6a4e14df8'],
+  ['trial-2026-11-03','6f1ef82dbb05597676601be4fc88da633660d4dc6f804f253985ce97f380a54e'],
+  ['trial-2026-11-02','b79605091e650280ab9114b7cf6745fcfaeca37c6995963dae69b9753a369b9a'],
+  ['trial-2026-10-31','f872e4f3c5fe0cefca2ecbb5159104546621e863a29da91076aa03429de62209'],
+]);
+// The label v1.0 was used for two different archives. The radio's layout
+// editor is always managed and differs between these releases. Its planned
+// hash (or existing hash when already current) identifies the intended ZIP.
+const v1EditorHashes=new Map([
+  ['ac5a59276b1953dc608d7a28b5008591332585a50f51a86f5a31c4bc139194ac','a5f95a7d07139c67fd4efeb8365597cf11eafa782b5811dafeaa24dab34aca0b'],
+  ['0df305737539481be207e3e525c1a9e1b6bd75c5d32ff4807caabeb55ccee963','62be2db3c0ad1730dfa62547d5a988ec31205c49bd95104a07d5e4e0e4b38e51'],
+]);
+export function matchesJournalRelease(journal,manifest){
+  if(journal?.schema!==1||typeof journal.release!=='string')return false;
+  if(journal.firmwareAttempt?.sha256&&journal.firmwareAttempt.sha256!==manifest.firmware?.sha256)return false;
+  const hash=manifest.zip?.sha256;
+  if(Object.hasOwn(journal,'packageSha256')){
+    // A change to the current pin can change the display ID in either
+    // direction. The entire archive must still be byte-for-byte identical.
+    return /^[a-f0-9]{64}$/.test(hash)&&hash===journal.packageSha256;
+  }
+  if(legacyPins.has(journal.release))return legacyPins.get(journal.release)===hash;
+  if(journal.release==='v1.0'){
+    if(!v1EditorHashes.has(hash)||!Array.isArray(journal.operations))return false;
+    const editor=/^WIDGETS\/KSETouch\/layoutEditor\.lua$/i;
+    const op=journal.operations.find(item=>editor.test(item?.path));
+    const existing=Object.keys(journal.before||{}).find(path=>editor.test(path));
+    return (op?op.after:journal.before?.[existing]?.sha256)===v1EditorHashes.get(hash);
+  }
+  if(journal.release===manifest.id)return true;
+  // An unpinned legacy package can later become the exact pinned release.
+  // Only bridge that alias for a known digest, never by version/prefix alone.
+  return legacyPins.get(manifest.id)===hash&&hash!==undefined&&manifest.id.startsWith('v')&&
+    journal.release==='package-'+manifest.id.slice(1)+'-'+hash.slice(0,8);
+}

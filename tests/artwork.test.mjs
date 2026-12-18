@@ -90,3 +90,48 @@ test('saved SD-verified artwork resumes firmware and final verification without 
   await next.copyFirmware();await next.verifyFinal({reconnected:true});assert.equal(f.sd.writes.length,writes);assert.equal(next.journal.phase,'verified');
   assert.equal(artworkIdentity(next.journal.artwork),artworkIdentity(f.artwork));
 });
+
+test('previous short-name artwork can resume against verified original PNGs only',async()=>{
+  const {recoverArtwork}=await import('../artwork.js');
+  const {catalog}=await collection();
+  const file='Stratos 700 #1.png',bytes=png.slice(),view=new DataView(bytes.buffer);
+  view.setUint32(16,1666);view.setUint32(20,944);
+  const original={sha256:await sha256(bytes),size:bytes.length,width:1666,height:944};
+  const item={...catalog.items[0],file,id:'model-images/'+file,radioFile:'str700-1.png',
+    path:'IMAGES/str700-1.png',width:800,height:453,original};
+  const all=[item,catalog.items[1]];
+  for(const manifest of [{files:[]},{files:[{path:item.path,sha256:'a'.repeat(64)}]}]){
+    const saved=selectArtwork(manifest,[{...item,...original}]);
+    const result=recoverArtwork(manifest,all,saved);
+    assert.equal(artworkIdentity(result),artworkIdentity(saved));
+    assert.equal(artworkURL(result[0]),'./gallery/model-images/Stratos%20700%20%231.png');
+    const loaded=await loadArtwork(result,{fetcher:async()=>({ok:true,arrayBuffer:async()=>bytes.buffer})});
+    assert.deepEqual(loaded.get(saved[0].path),bytes);
+    await assert.rejects(loadArtwork(result,{fetcher:async()=>({ok:true,arrayBuffer:async()=>png.slice().buffer})}),/checksum/);
+    for(const change of [{path:'IMAGES/user.png'},{size:42},{sha256:'e'.repeat(64)}])
+      assert.throws(()=>recoverArtwork(manifest,all,[{...saved[0],...change}]),/differs/);
+    assert.throws(()=>recoverArtwork(manifest,[{...item,original:{...original,width:2048}}],saved),/differs/);
+    const mixed=selectArtwork(manifest,[{...item,...original},all[1]]);
+    assert.equal(artworkIdentity(recoverArtwork(manifest,all,mixed)),artworkIdentity(mixed));
+  }
+});
+
+test('short radio copies and old full-size backup identities use trusted paths and hashes',async()=>{
+  const {recoverArtwork}=await import('../artwork.js');
+  const {catalog}=await collection();
+  const file='Nimbus 550N Blue-Purple.png',original={sha256:'e'.repeat(64),size:2048};
+  const model={...catalog.items[0],file,id:'model-images/'+file,radioFile:'nim550bp.png',path:'IMAGES/nim550bp.png',original};
+  const manifest={files:[]},saved=[{id:model.id,...original,path:'IMAGES/'+file}];
+  validateCatalog({schema:1,items:[model]});
+  assert.equal(artworkURL(model),'./gallery/radio/nim550bp.png');
+  assert.equal(artworkIdentity(recoverArtwork(manifest,[model],saved)),artworkIdentity(saved));
+  assert.deepEqual(recoverArtwork(manifest,[model],[model]),[model]);
+  for(const change of [{path:'IMAGES/user.png'},{size:2049},{sha256:'a'.repeat(64)}])
+    assert.throws(()=>recoverArtwork(manifest,[model],[{...saved[0],...change}]),/differs/);
+  for(const change of [{width:2048},{height:2048},{radioFile:file,path:'IMAGES/'+file},{radioFile:'../bad.png',path:'IMAGES/../bad.png'}])
+    assert.throws(()=>validateCatalog({schema:1,items:[{...model,...change}]}));
+  validateCatalog({schema:1,items:[{...model,width:2047,height:2047}]});
+  const [alt]=selectArtwork({files:[{path:model.path,sha256:'b'.repeat(64)}]},[model]);
+  assert.match(alt.path,/^IMAGES\/K[0-9a-f]{9}\.png$/);
+  await assert.rejects(loadArtwork([{...model,width:2048}]),/dimensions/);
+});

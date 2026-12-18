@@ -14,11 +14,17 @@ The activity log shows how long the installer spends identifying the radio, list
 
 Confirming **Skip backup** uses the preview already in this tab. It does not read either drive or create recovery files. **Install update** rechecks the selected drives, SD file list, program and settings checksums, and current firmware before writing. If you reselect either drive after skipping, preview the changes again.
 
-Selected artwork with the same filename replaces the SD copy. The backup includes those originals so the installer can restore them if an SD write fails before the firmware transfer. If you skip the backup, restoration is unavailable. If you resume a saved installation, its selected images must still match the gallery checksums recorded in the backup.
+Step 03 lists the selected images that will replace existing files. Review the paths before choosing a backup option. The backup includes those originals so the installer can restore them if an SD write fails before the firmware transfer. If you skip the backup, restoration is unavailable. If you resume a saved installation, its selected images must still match the gallery checksums recorded in the backup.
 
-After installation, use **Appearance → Wallpaper & Startup** on the radio to apply a wallpaper or startup screen. For automatic model images, use a PNG in `/IMAGES/` whose filename matches the aircraft name.
+After installation, use **Appearance → Wallpaper & Startup** on the radio to apply a wallpaper or startup screen. The installer and ZIP packs use short model filenames that fit the 14-byte picker field. Select the listed PNG in the model image picker if automatic matching misses your aircraft. Long gallery names map to short aliases on compatible firmware. For custom graphics, an aircraft-named PNG in `/IMAGES/` still works. The gallery preserves original downloads on the preview pages and resizes oversized PNGs for the radio.
 
 The gallery also offers individual PNGs, model thumbnails and ZIP packs. You can preview a model against a wallpaper on the dashboard, or preview a startup image by itself.
+
+## Recovering an interrupted installation
+
+Keep the entire backup folder, including the original files, ZIP, `installation.json` and `installation-plan.json` when present. The installer verifies the full plan once, then saves and checks a small progress record before each SD change. To reopen a backed-up installation, choose the **same original release ZIP** even if the website now lists a newer release. Select the original radio drives and backup folder. The backup ZIP alone is a snapshot of the original radio and does not track later changes.
+
+After an interrupted first install, the next scan might flag an empty settings or artwork file. Keep a copy and restore a known-good original if you have one. If this was a brand-new installation with no previous file at that path, move just the empty file off the SD card and scan again. Never remove personal settings or recovery copies to force an update.
 
 ## If the firmware copy reports an error
 

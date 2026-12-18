@@ -1,4 +1,4 @@
-import {loadCatalog, loadArtwork, selectArtwork} from './artwork.js';
+import {loadCatalog, loadArtwork, selectArtwork, alternatePath} from './artwork.js';
 import {BrowserFS} from './fs.js';
 import {readRadioSettings, writeVerified} from './core.js';
 import {sha256} from './zip.js';
@@ -25,8 +25,7 @@ async function checkCard(sd) {
 
 // Never overwrite a personal image. Keep alternate names stable across retries.
 async function destination(sd, item, reserved) {
-  const folder = item.path.slice(0, item.path.lastIndexOf('/') + 1);
-  const alternate = folder + 'KSE-' + item.sha256.slice(0, 16) + '.png';
+  const alternate = alternatePath(item);
   for (const path of [item.path, alternate]) {
     if (path !== item.path && reserved.has(path.toLowerCase())) break;
     let file;
@@ -52,7 +51,7 @@ async function copyGallery(sd, report) {
   const destinations = new Map(), pending = [], renamed = [];
   for (const item of items) {
     const {path, exists} = await destination(sd, item, reserved);
-    if (path !== item.path) renamed.push(item.file + ' → /' + path);
+    if (path !== item.path || item.radioFile && item.radioFile !== item.file) renamed.push(item.file + ' → /' + path);
     // Identical images under different names can share a checksum-based
     // alternate. Keep both notices, but download and count the file once.
     const key = path.toLowerCase();

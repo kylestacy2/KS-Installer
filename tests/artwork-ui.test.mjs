@@ -112,7 +112,7 @@ test('failed or cancelled Add all keeps the previous scan and can be retried',as
 test('choose all categories, filter, copy before firmware and display completion guidance',async()=>{
   const f=await setup();await f.click('choose-artwork');assert.equal(f.nodes['artwork-grid'].children.length,3);
   for(let i=0;i<3;i++)f.select(i);assert.match(f.nodes['artwork-summary'].textContent,/3 images selected/);
-  f.nodes['artwork-search'].value='helicopter';f.nodes['artwork-search'].oninput();assert.equal(f.nodes['artwork-results'].textContent,'1 images shown');
+  f.nodes['artwork-search'].value='heli';f.nodes['artwork-search'].oninput();assert.equal(f.nodes['artwork-results'].textContent,'1 images shown');
   f.nodes['artwork-search'].value='';f.nodes['artwork-category'].value='wallpapers';f.nodes['artwork-category'].onchange();assert.equal(f.nodes['artwork-grid'].children[0].hidden,true);assert.equal(f.nodes['artwork-grid'].children[1].hidden,false);
   await f.click('scan');assert.match(f.nodes['plan-summary'].textContent,/8 file changes/);assert.equal(f.engine.sd.writes.length,0);
   await f.click('backup');assert.equal(f.nodes['choose-artwork'].disabled,true);assert.equal(f.nodes['continue-artwork'].disabled,true);assert.equal(f.nodes['clear-artwork'].disabled,true);assert(f.nodes['artwork-grid'].children.every(card=>card.children[0].disabled));
