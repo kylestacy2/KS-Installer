@@ -12,7 +12,7 @@ This action leaves firmware and appearance settings alone. When installing a fir
 
 | Collection | Files to copy onto the radio |
 | --- | --- |
-| [Model images](model-images/) | Radio PNGs in `/IMAGES/`. Select the short filename in the model image picker if automatic matching misses your aircraft. |
+| [Model images](model-images/) | Radio PNGs in `/IMAGES/`. In 1.0.15-dev, Electric and Nitro match the aircraft name or the gallery’s short filename. If the outline appears instead, name a copy of the PNG after the displayed aircraft. |
 | [Wallpapers](wallpapers/) | 800 × 480 backgrounds in `/IMAGES/Wallpapers/`. Choose **Appearance → Wallpaper & Startup** and apply the background. |
 | [Startup screens](startup-screens/) | 800 × 480 splash screens in `/IMAGES/Wallpapers/`. Choose and apply the startup image on the same settings page. |
 

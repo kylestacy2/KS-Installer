@@ -9,7 +9,7 @@ import {BrowserFS} from '../fs.js';
 import {Installer} from '../core.js';
 import {createBackupZip} from '../backup-zip.js';
 import {sha256} from '../zip.js';
-import {artworkURL} from '../artwork.js';
+import {artworkURL,withModelDefault} from '../artwork.js';
 import {collection} from './artwork-fixture.mjs';
 const outline=new Uint8Array(await readFile(new URL('../default.png',import.meta.url)));
 const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
@@ -25,7 +25,8 @@ async function setup(label,existing=null,art=null,beforeRelease=null){
   const bytes=f.files.get(item.path||'@firmware');item.size=bytes.length;item.archive='EdgeTXKSE/'+(item.path?'SD/'+item.path:'Firmware/test.uf2');
   archive.files.set(item.archive,bytes);entries.push({path:item.archive,size:item.size,sha256:item.sha256});
  }
- await createBackupZip(archive,'release.zip',entries);const blob=await archive.blob('release.zip');f.manifest.zip={size:blob.size,sha256:await sha256(await blob.arrayBuffer())};
+ // Reopening the same simulated ZIP must keep its checksum across clock ticks.
+ await createBackupZip(archive,'release.zip',entries,{created:'2026-12-18T00:00:00Z'});const blob=await archive.blob('release.zip');f.manifest.zip={size:blob.size,sha256:await sha256(await blob.arrayBuffer())};
  const nodes=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],element()]));
  for(const id of ['skip-backup-dialog','completion-dialog'])nodes[id].open=false;
  globalThis.document={getElementById:id=>{assert(nodes[id],id);return nodes[id];},createElement:element};
@@ -360,6 +361,26 @@ test('a default supplied in the verified ZIP needs no extra download or rewrite 
  f.sd.files.get(path)[80]^=1;await f.click('verify');assert.match(f.nodes.message.textContent,/default\.png/i);
 });
 
+test('a ZIP containing both M7R outlines previews both replacements and verifies them offline',async()=>{
+ const radio=await makeDemo(),paths=['IMAGES/default.png','WIDGETS/KSETouch/default.png'];
+ const previous=new Uint8Array([1,2,3]);
+ for(const path of paths){
+  radio.manifest.files.push({path,size:outline.length,sha256:await sha256(outline)});
+  radio.files.set(path,outline.slice());
+  radio.sd.files.set(path,previous.slice());
+ }
+ const f=await setup('paired-outline-zip',radio);
+ globalThis.fetch=async()=>assert.fail('Both outlines are in the ZIP');
+ await f.prepared();
+ assert.deepEqual(f.nodes['replace-files'].children.map(li=>li.textContent).sort(),paths);
+ for(const path of paths){
+  assert.deepEqual(await f.sd.read(path),outline);
+  assert.deepEqual(await f.backup.read('SD/'+path),previous);
+ }
+ await f.pick('sd',undefined,true);await f.pick('boot',undefined,true);f.confirm();
+ await f.click('verify');assert.equal(f.nodes['stage-title'].textContent,'Installation verified.');
+});
+
 test('an old ZIP installs the checked outline without any IMAGES files or gallery access',async()=>{
  const f=await setup('default-new');f.sd.files.delete('IMAGES/My helicopter.png');
  await f.prepared();
@@ -418,5 +439,79 @@ test('a different verified ZIP picture cannot be silently repurposed as the requ
  await f.pick('sd');await f.pick('boot');await f.click('scan');
  assert.match(f.nodes.message.textContent,/different IMAGES\/default\.png/);
  assert(f.nodes.backup.disabled&&f.nodes['skip-backup'].disabled&&f.nodes.install.disabled);
+ assert.equal(f.sd.writes.length+f.boot.writes.length,0);
+});
+
+const originalOutline=new Uint8Array(await readFile(new URL('../default-legacy.png',import.meta.url)));
+test('fresh plans update the packaged widget fallback too, while old backups keep both originals',async()=>{
+ const widget={path:'WIDGETS/KSETouch/default.png',size:23142,sha256:'d209edb87d976fd88e304d51698fc01e76e2fd46b54afa7587446e8024f2bcc0'};
+ const old={path:'IMAGES/default.png',sha256:await sha256(originalOutline),size:originalOutline.length};
+ const m7r=await sha256(outline);
+ for(const files of [[widget,old],[widget],[widget,{...old,sha256:m7r,size:outline.length}]]){
+  const manifest={files};
+  const planned=withModelDefault(manifest);
+  assert.deepEqual(planned.files.map(f=>f.path),[widget.path,old.path]);
+  assert(planned.files.every(f=>f.sha256===m7r&&f.size===outline.length));
+  assert.equal(withModelDefault(planned),planned);
+  if(!files[1]||files[1]===old)assert.equal(withModelDefault(manifest,old.sha256).files[0],widget);
+  assert.equal(manifest.files[0].size,23142);
+ }
+});
+test('unknown saved outlines, wrong sizes and duplicate default paths are rejected',async()=>{
+ const old={path:'IMAGES/default.png',sha256:await sha256(originalOutline),size:originalOutline.length};
+ assert.throws(()=>withModelDefault({files:[old]},'0'.repeat(64)),/original installer/);
+ assert.throws(()=>withModelDefault({files:[{...old,size:old.size+1}]}),/different IMAGES/);
+ assert.throws(()=>withModelDefault({files:[old,{...old,path:'images/DEFAULT.PNG'}]}),/Duplicate/);
+});
+async function withOriginalOutline(){
+ const radio=await makeDemo(),path='IMAGES/default.png';
+ radio.manifest.files.push({path,size:originalOutline.length,sha256:await sha256(originalOutline)});
+ radio.files.set(path,originalOutline.slice());
+ return radio;
+}
+
+test('the published outline upgrades to the M7R on a fresh install without changing the source ZIP',async()=>{
+ const radio=await withOriginalOutline(),path='IMAGES/default.png';
+ radio.sd.files.set(path,originalOutline.slice());
+ const f=await setup('m7r-upgrade',radio);
+ await f.prepared();
+ assert.deepEqual(f.nodes['replace-files'].children.map(li=>li.textContent),[path]);
+ assert.equal(await sha256(await f.sd.read(path)),'82d6691e754350d3f63db1b21d0ffa9260447843e67aae8ae1626adf93d5ce25');
+ assert.deepEqual(await f.backup.read('SD/'+path),originalOutline);
+ assert.deepEqual(f.files.get(path),originalOutline);
+ await f.pick('sd',undefined,true);await f.pick('boot',undefined,true);f.confirm();
+ await f.click('verify');assert.equal(f.nodes['stage-title'].textContent,'Installation verified.');
+});
+
+for(const bundled of [true,false])for(const written of [true,false])
+test('old outline recovery honors the recorded picture for '+(bundled?'1.0.14':'older ZIPs')+(written?' after':' before')+' SD copy',async()=>{
+ const f=await setup('legacy-plan-'+bundled+written,bundled?await withOriginalOutline():null);
+ const path='IMAGES/default.png',sha=await sha256(originalOutline);
+ const files=new Map(f.files);files.set(path,originalOutline);
+ const manifest=bundled?f.manifest:{...f.manifest,files:[...f.manifest.files,{path,sha256:sha,size:originalOutline.length}]};
+ const previous=new Installer({...f,manifest,files});
+ await previous.scan();await previous.createBackup();
+ assert.equal(previous.journal.modelDefaultSha256,sha);
+ if(written)await previous.install();
+ const resumed=await setup('old-outline-resume-'+bundled+written,f);
+ await resumed.pick('sd');await resumed.pick('boot');
+ // The user can scan for the new picture before choosing a previous backup.
+ await resumed.click('scan');
+ globalThis.fetch=async url=>{
+  assert(!written&&!bundled,'no extra downloads necessary');
+  assert.equal(url,'./default-legacy.png');return new Response(originalOutline);
+ };
+ await resumed.pick('backup');await resumed.click('install');
+ assert.deepEqual(await resumed.sd.read(path),originalOutline);
+ await resumed.pick('sd',undefined,true);await resumed.pick('boot',undefined,true);resumed.confirm();
+ await resumed.click('verify');assert.equal(resumed.nodes['stage-title'].textContent,'Installation verified.');
+});
+
+test('an old verified ZIP cannot substitute for damaged M7R artwork',async()=>{
+ const f=await setup('bad-upgrade',await withOriginalOutline());
+ globalThis.fetch=async()=>new Response(originalOutline);
+ await f.pick('sd');await f.pick('boot');await f.click('scan');
+ assert.match(f.nodes.message.textContent,/checksum failed for IMAGES\/default\.png/);
+ assert(f.nodes.backup.disabled&&f.nodes['skip-backup'].disabled);
  assert.equal(f.sd.writes.length+f.boot.writes.length,0);
 });

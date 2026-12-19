@@ -34,7 +34,7 @@ DEFAULT_MODEL = Path('model-images/Stratos 700 #1.png')
 DEFAULT_WALLPAPER = Path('wallpapers/01_Cobalt_Glass.png')
 FEATURE = Path('wallpapers/Tangerine cobalt solar tide-2.png')
 INSTALL = {
-    'model-images': 'Copy the radio PNG to /IMAGES/. Choose its short filename in the model image picker if automatic matching misses your aircraft.',
+    'model-images': 'Copy the radio PNG to /IMAGES/. If Electric or Nitro shows the white outline, name a copy of the PNG after the aircraft shown on the dashboard.',
     'wallpapers': 'Copy to /IMAGES/Wallpapers/ and apply as your background in Appearance → Wallpaper &amp; Startup.',
     'startup-screens': 'Copy to /IMAGES/Wallpapers/ and apply as your startup image in Appearance → Wallpaper &amp; Startup.',
 }

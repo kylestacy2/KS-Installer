@@ -1,6 +1,6 @@
 import {encode,utf8,sha256,safePath,matchesJournalRelease} from './zip.js';
 import {createBackupZip,verifyBackupZip} from './backup-zip.js';
-import {validateArtwork,artworkIdentity,modelDefault} from './artwork.js';
+import {validateArtwork,artworkIdentity,modelDefault,isModelDefault} from './artwork.js';
 export const JOURNAL='installation.json';
 const INSTALL_PLAN='installation-plan.json';
 export const UF2_FILENAME='KSE.UF2';
@@ -28,8 +28,7 @@ const check=(value,message)=>{if(!value)throw Error(message);};
 const pathKey=path=>safePath(path).toLowerCase();
 function imageReplacements(manifest,paths){
   const keys=new Set(paths.map(pathKey));
-  const key=pathKey(modelDefault.path);
-  if(manifest.files.some(f=>pathKey(f.path)===key&&f.sha256===modelDefault.sha256))keys.add(key);
+  for(const file of manifest.files)if(isModelDefault(file))keys.add(pathKey(file.path));
   return keys;
 }
 function checkPreservedFile(path,size){
@@ -429,7 +428,8 @@ export class Installer {
       board:identity.board,radioHash:identity.radioHash,firmwareHash:identity.firmwareHash,bootInfoHash:identity.bootInfoHash,
       before,operations,touched:[],firmwareWritten:false};
     if(this.manifest.zip)journal.packageSha256=this.manifest.zip.sha256;
-    if(this.releaseFile(modelDefault.path)?.sha256===modelDefault.sha256)journal.modelDefaultSha256=modelDefault.sha256;
+    const picture=this.releaseFile(modelDefault.path);
+    if(isModelDefault(picture))journal.modelDefaultSha256=picture.sha256;
     if(this.useReceipt)journal.previousCardReceipt=identity.cardReceipt;
     return journal;
   }

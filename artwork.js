@@ -10,29 +10,60 @@ const radioName=name=>filename.test(name)&&!name.startsWith('.')&&new TextEncode
 const fitsRadio=item=>[item.width,item.height].every(n=>Number.isInteger(n)&&n>0&&n<=2047);
 const MAX_FILE=16*1024*1024,MAX_TOTAL=128*1024*1024;
 
-// Required SD resource. Older release ZIPs predate the shared model picture.
-// Keep the original release manifest, ZIP identity and optional selection intact.
+// Fresh installs use the M7R. Resuming an older backup must reproduce its
+// original plan, even for releases that predate an outline in the ZIP.
 export const modelDefault=Object.freeze({
+  path:'IMAGES/default.png',size:8504,
+  sha256:'82d6691e754350d3f63db1b21d0ffa9260447843e67aae8ae1626adf93d5ce25'
+});
+const legacyDefault=Object.freeze({
   path:'IMAGES/default.png',size:5963,
   sha256:'f1a468a688d11c598778151352c0e8a3717016a747343913d06e616c48360868'
 });
-export function withModelDefault(manifest){
-  const supplied=manifest.files.find(f=>f.path.toLowerCase()===modelDefault.path.toLowerCase());
-  if(!supplied)return {...manifest,files:[...manifest.files,modelDefault]};
-  check(supplied.size===modelDefault.size&&supplied.sha256===modelDefault.sha256,
-    'The release contains a different IMAGES/default.png. Check the release ZIP.');
-  return manifest;
+const defaults=[modelDefault,legacyDefault];
+const widgetPath='WIDGETS/KSETouch/default.png';
+const oldWidget={size:23142,sha256:'d209edb87d976fd88e304d51698fc01e76e2fd46b54afa7587446e8024f2bcc0'};
+const sameImage=(file,image)=>file.size===image.size&&file.sha256===image.sha256;
+const isPrimary=file=>file.path.toLowerCase()===modelDefault.path.toLowerCase();
+const isWidget=file=>file.path.toLowerCase()===widgetPath.toLowerCase();
+export function isModelDefault(file){
+  return !!file&&(isPrimary(file)?defaults.some(d=>sameImage(file,d)):isWidget(file)&&sameImage(file,modelDefault));
 }
-export async function loadModelDefault(manifest,files){
-  // An included image has already passed the package checks. A missing one
-  // is served locally alongside the installer, independently of the gallery.
-  if(withModelDefault(manifest)===manifest||files.has(modelDefault.path))return;
-  const response=await fetch('./default.png',{cache:'no-store'});
-  check(response.ok,'Cannot load IMAGES/default.png. Reload the installer and retry.');
-  const bytes=new Uint8Array(await response.arrayBuffer());
-  check(bytes.length===modelDefault.size&&await sha256(bytes)===modelDefault.sha256,
-    'Installer image checksum failed for IMAGES/default.png. Reload the installer and retry.');
-  files.set(modelDefault.path,bytes);
+export function withModelDefault(manifest,digest=modelDefault.sha256){
+  const target=defaults.find(d=>d.sha256===digest);
+  check(target,'This backup requires a different default.png. Use its original installer.');
+  let files=manifest.files;
+  const matches=files.filter(isPrimary);
+  check(matches.length<=1,'Duplicate IMAGES/default.png in the release.');
+  const [supplied]=matches;
+  if(!supplied)files=[...files,target];
+  else if(!sameImage(supplied,target)){
+    check(sameImage(supplied,legacyDefault),'The release contains a different IMAGES/default.png. Check the release ZIP.');
+    files=files.map(f=>f===supplied?target:f);
+  }
+  // Only upgrade the known fallback in old packages. Other widget assets
+  // and the original plan of a resumed backup stay exactly as supplied.
+  const widget=files.find(isWidget);
+  if(target===modelDefault&&widget&&sameImage(widget,oldWidget)){
+    files=files.map(f=>f===widget?{...target,path:widget.path}:f);
+  }
+  return files===manifest.files?manifest:{...manifest,files};
+}
+export async function loadModelDefault(manifest,files,digest=modelDefault.sha256){
+  // The ZIP was verified separately. Only change the installer's working copy.
+  const plan=withModelDefault(manifest,digest);
+  if(plan===manifest)return;
+  const target=plan.files.find(isPrimary);
+  let bytes=files.get(target.path);
+  if(bytes?.length!==target.size||await sha256(bytes)!==target.sha256){
+    const url=digest===legacyDefault.sha256?'./default-legacy.png':'./default.png';
+    const response=await fetch(url,{cache:'no-store'});
+    check(response.ok,'Cannot load IMAGES/default.png. Reload the installer and retry.');
+    bytes=new Uint8Array(await response.arrayBuffer());
+    check(bytes.length===target.size&&await sha256(bytes)===target.sha256,
+      'Installer image checksum failed for IMAGES/default.png. Reload the installer and retry.');
+  }
+  for(const f of plan.files)if(isModelDefault(f)&&f.sha256===digest)files.set(f.path,bytes);
 }
 
 export function validateArtwork(items){
