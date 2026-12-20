@@ -128,13 +128,28 @@ function destinations(manifest,items,legacy){
   return validateArtwork(result);
 }
 
-// Restore identities from the trusted catalog only. Old installations used
+// Only saved installation plans may refer to these retired models. Both PNGs
+// fit on the radio unchanged, so each hash covers both historical filenames.
+// No artwork bytes or download links are included in this recovery table.
+const retiredModels=[
+  ['Ultimate Nitro2.png','ultnitro2.png',480,272,49128,'2a53538b1dc2e76bf9c432fbd15722880f378991a9e0f42bfe3422d9f311b6fe'],
+  ['Whiplash 730E #1.png','whip730e1.png',376,178,41792,'e7d1ebdd6e4c86b5630419c42f3ebeb47824f5aebee6706b5b32a87f238ed04a']
+].map(([file,radioFile,width,height,size,sha256])=>({
+  id:'model-images/'+file,group:'model-images',title:file.slice(0,-4),file,radioFile,
+  path:'IMAGES/'+radioFile,width,height,size,sha256,recoveryOnly:true,
+  original:Object.freeze({width,height,size,sha256})
+}));
+
+// Restore identities from trusted metadata only. Old installations used
 // the original model PNG and full filename. Never use the backup as a source
 // of permitted destinations, and never install the oversize legacy images.
 export function recoverArtwork(manifest,catalog,saved){
   const identity=artworkIdentity(saved);
   const ids=new Set(saved.map(item=>item.id));
   const items=catalog.filter(item=>ids.has(item.id));
+  for(const item of retiredModels){
+    if(ids.has(item.id)&&!items.some(entry=>entry.id===item.id))items.push(item);
+  }
   const current=selectArtwork(manifest,items);
   if(artworkIdentity(current)===identity)return current;
   // The previous short-name gallery copied originals up to LVGL's 11-bit
@@ -162,20 +177,49 @@ export async function loadCatalog(fetcher=fetch){
   return validateCatalog(await response.json());
 }
 
-export async function loadArtwork(items,{fetcher=fetch,cancel=()=>false,progress=()=>{}}={}){
+export async function loadArtwork(items,{fetcher=fetch,cancel=()=>false,progress=()=>{},releaseFiles}={}){
   validateArtwork(items);const files=new Map();
-  for(let i=0;i<items.length;i++){
-    const item=items[i];check(!cancel(),'Artwork download cancelled. No radio files changed.');
+  const checkCancelled=()=>check(!cancel(),'Artwork download cancelled. No radio files changed.');
+  const retired=items.find(item=>item.recoveryOnly&&!releaseFiles?.get(item.path));
+  if(retired){
+    checkCancelled();
+    throw Error('This backup includes a retired image ('+retired.file+'). Keep your backup. Use the original installer to resume or start a fresh installation with a new backup folder.');
+  }
+  async function download(item){
+    checkCancelled();
     check(fitsRadio(item),'Invalid image dimensions.');
     if(item.group==='model-images')check(radioName(item.path.split('/').at(-1)),'Invalid radio image filename.');
-    const response=await fetcher(artworkURL(item),{cache:'no-store'});
-    check(response.ok,'Cannot download '+item.title+'. Retry or clear your artwork selection.');
-    const bytes=new Uint8Array(await response.arrayBuffer());
+    // selectArtwork remaps conflicting release names. An exact match in
+    // the verified ZIP still goes through every size, hash and PNG check.
+    let bytes=releaseFiles?.get(item.path);
+    if(!bytes){
+      const response=await fetcher(artworkURL(item),{cache:'no-store'});
+      if(!response.ok){
+        // A fetch can resolve at the headers while the error body is still arriving.
+        await response.body?.cancel();
+        throw Error('Cannot download '+item.title+'. Retry or clear your artwork selection.');
+      }
+      bytes=new Uint8Array(await response.arrayBuffer());
+    }
     check(bytes.length===item.size&&await sha256(bytes)===item.sha256,'Artwork checksum mismatch: '+item.title+'. Reload the collection and try again.');
     const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     check([137,80,78,71,13,10,26,10].every((n,j)=>bytes[j]===n)&&view.getUint32(8)===13&&view.getUint32(12)===0x49484452&&view.getUint32(16)===item.width&&view.getUint32(20)===item.height,'Invalid PNG image: '+item.title);
-    files.set(item.path,bytes);progress(i+1,items.length,item.path);
+    return bytes;
   }
-  check(!cancel(),'Artwork download cancelled. No radio files changed.');
+  // Drain every in-flight download before returning control, even on failure.
+  // Keep progress and the resulting map in selection order.
+  const width=4;
+  for(let start=0;start<items.length;start+=width){
+    const batch=items.slice(start,start+width);
+    const results=await Promise.allSettled(batch.map(download));
+    for(let i=0;i<results.length;i++){
+      const result=results[i];
+      if(result.status==='rejected')throw result.reason;
+      checkCancelled();
+      const {path}=batch[i];
+      files.set(path,result.value);progress(start+i+1,items.length,path);
+    }
+  }
+  checkCancelled();
   return files;
 }

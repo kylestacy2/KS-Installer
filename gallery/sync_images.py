@@ -3,7 +3,6 @@ import argparse
 import csv
 import filecmp
 import io
-import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -11,6 +10,27 @@ from build_gallery import ROOT, png_files
 
 MASTER = ROOT.parent.parent / 'artwork' / 'KSE Images'
 FOLDERS = {'Model Images': 'model-images', 'Wallpapers': 'wallpapers', 'Splash': 'startup-screens'}
+
+
+def public_png(source):
+    # Some renders carry the vendor's absolute project path. Drop only the
+    # File text field, preserving the compressed pixels and all other chunks.
+    data = source.read_bytes()
+    if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+        raise ValueError(f'Expected a PNG: {source}')
+    offset = start = 8
+    parts = [data[:8]]
+    while offset < len(data):
+        end = offset + 12 + int.from_bytes(data[offset:offset + 4], 'big')
+        if end > len(data):
+            raise ValueError(f'Truncated PNG: {source}')
+        if (data[offset+4:offset+8] in (b'tEXt', b'zTXt', b'iTXt')
+                and data.startswith(b'File\0', offset + 8)):
+            parts.append(data[start:offset])
+            start = end
+        offset = end
+    parts.append(data[start:])
+    return b''.join(parts)
 
 
 def main(master=MASTER):
@@ -26,7 +46,7 @@ def main(master=MASTER):
             target = staging / group
             target.mkdir()
             for image in png_files(folder):
-                shutil.copyfile(image, target / image.name)
+                (target / image.name).write_bytes(public_png(image))
                 listed.add(f'{group}/{image.name}')
 
         catalog = ROOT / 'catalog.csv'

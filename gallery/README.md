@@ -8,11 +8,11 @@ Select an image to preview it on the 800 × 480 KSE Touch dashboard in Transpare
 
 In desktop Chrome or Edge, connect the radio over USB and choose **Add all to radio**. Select the SD card root containing `RADIO` and `MODELS`. Leave the card connected until verification finishes. The gallery creates missing directories, skips identical images and writes shared wallpaper and startup files once. A different file with the same name stays in place. The gallery lists the new image’s alternate name after copying. If interrupted, reconnect and run **Add all to radio** again.
 
-This action leaves firmware and appearance settings alone. When installing a firmware update, **Make it yours → Add all** in the installer includes the same collections in the normal preview, backup and verification process. The installer can replace same-named files.
+This action leaves firmware and appearance settings alone. When installing a firmware update, use **Choose images** to pick individual images or filter by collection and brand. **Add all** in the installer includes the same collections in the normal preview, backup and verification process. The installer can replace same-named files.
 
 | Collection | Files to copy onto the radio |
 | --- | --- |
-| [Model images](model-images/) | Radio PNGs in `/IMAGES/`. In 1.0.15-dev, Electric and Nitro match the aircraft name or the gallery’s short filename. If the outline appears instead, name a copy of the PNG after the displayed aircraft. |
+| [Model images](model-images/) | Radio PNGs in `/IMAGES/`. In 1.0.17-dev, open **Tools → Model Image** and select a picture. Choose **All images** if it isn’t in the matches. |
 | [Wallpapers](wallpapers/) | 800 × 480 backgrounds in `/IMAGES/Wallpapers/`. Choose **Appearance → Wallpaper & Startup** and apply the background. |
 | [Startup screens](startup-screens/) | 800 × 480 splash screens in `/IMAGES/Wallpapers/`. Choose and apply the startup image on the same settings page. |
 
@@ -24,7 +24,7 @@ For transparent tiles on the radio, set **Dashboard → Options → Dashboard th
 
 ## Sync artwork
 
-Maintain the artwork in `Flying/KSE Images`, beside the KS Installer checkout. Its `Model Images`, `Wallpapers` and `Splash` subfolders map to `gallery/model-images/`, `gallery/wallpapers/` and `gallery/startup-screens/`. From the KS Installer checkout, run `python3 gallery/sync_images.py`, then `python3 tools/build-site.py`. Commit the changes, including deletions, and push to `main` to publish the combined site. Each sync mirrors PNG filenames and original bytes and removes catalog rows for deleted files. An empty collection clears that category. A missing master subfolder stops the sync.
+Maintain the artwork in `../artwork/KSE Images` relative to the KS Installer checkout. Its `Model Images`, `Wallpapers` and `Splash` subfolders map to `gallery/model-images/`, `gallery/wallpapers/` and `gallery/startup-screens/`. From the KS Installer checkout, run `python3 gallery/sync_images.py`, then `python3 tools/build-site.py`. Commit the changes, including deletions, and push to `main` to publish the combined site. Sync preserves PNG bytes except for the optional `File` text field, which can expose a local project path. It removes catalog rows for deleted files. An empty collection clears that category. A missing master subfolder stops the sync.
 
 The build preserves model PNGs and fits wallpaper and startup downloads to 800 × 480. The complete SD pack stores identical files with the same installation path once. Different images with the same installation path get an `alt-` prefix for the additional copy. To supply a display title or a short EdgeTX thumbnail filename, add a row to `catalog.csv`.
 

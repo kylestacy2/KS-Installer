@@ -415,6 +415,22 @@ test('a backed-up default is restored after a subsequent SD write fails',async()
  assert.match(f.nodes.message.textContent,/restored and verified/);
 });
 
+test('switching from a retired image plan to an empty backup keeps only current pictures and requires a new scan',async()=>{
+ const art=await collection(),f=await setup('retired-plan',null,art);
+ const removed={id:'model-images/Ultimate Nitro2.png',path:'IMAGES/ultnitro2.png',size:49128,sha256:'2a53538b1dc2e76bf9c432fbd15722880f378991a9e0f42bfe3422d9f311b6fe'};
+ const previous=new Installer({...f,artwork:[art.catalog.items[0],removed]});
+ await previous.scan();await previous.createBackup();
+ await f.pick('sd');await f.pick('boot');await f.pick('backup');
+ assert.match(f.nodes['artwork-total'].textContent,/^2 images selected/);
+ assert.equal(f.nodes.install.disabled,false);
+ await f.pick('backup',handle(new MemoryFS()));
+ assert.match(f.nodes['artwork-total'].textContent,/^1 image selected/);
+ assert(f.nodes.install.disabled&&f.nodes.backup.disabled&&!f.nodes.scan.disabled);
+ await f.click('scan');
+ assert.deepEqual(f.downloads,[artworkURL(art.catalog.items[0])]);
+ assert.equal(f.nodes.backup.disabled,false);
+});
+
 test('an older verified backup can finish using the original set of files',async()=>{
  const f=await setup('default-legacy');
  // The demo ZIP and the original engine have no installer-supplied picture.
@@ -514,4 +530,26 @@ test('an old verified ZIP cannot substitute for damaged M7R artwork',async()=>{
  assert.match(f.nodes.message.textContent,/checksum failed for IMAGES\/default\.png/);
  assert(f.nodes.backup.disabled&&f.nodes['skip-backup'].disabled);
  assert.equal(f.sd.writes.length+f.boot.writes.length,0);
+});
+
+test('selecting an included picture reuses verified ZIP bytes and preserves the replacement preview',async()=>{
+ const art=await collection(),radio=await makeDemo(),wallpaper=art.catalog.items[1];
+ const {path,size,sha256:digest}=wallpaper;
+ radio.files.set(path,art.files.get(path));
+ radio.manifest.files.push({path,size,sha256:digest});
+ radio.sd.files.set(path,new TextEncoder().encode('my wallpaper'));
+ const f=await setup('included-art',radio,art,async nodes=>{
+   await nodes['choose-artwork'].onclick();
+   assert.doesNotMatch(nodes['artwork-grid'].children[1].children[3].textContent,/Included/);
+   nodes['artwork-close'].onclick();
+ });
+ await f.click('choose-artwork');
+ const card=f.nodes['artwork-grid'].children[1];
+ assert.match(card.children[3].textContent,/Included in ZIP/);
+ card.children[0].checked=true;card.children[0].onchange();await f.click('artwork-done');
+ await f.pick('sd');await f.pick('boot');await f.click('scan');
+ assert.deepEqual(f.downloads,[]);assert(!f.nodes['replace-images'].hidden);
+ assert(f.nodes['replace-files'].children.some(li=>li.textContent.includes(path)));
+ await f.pick('backup');await f.click('backup');await f.click('install');
+ assert.deepEqual(await f.sd.read(path),art.files.get(path));assert.deepEqual(f.downloads,[]);
 });

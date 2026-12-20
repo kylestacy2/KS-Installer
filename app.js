@@ -9,6 +9,8 @@ const $=id=>document.getElementById(id);
 let pinned,release,files,sd,boot,backup,engine,demo=false,busy=false,cancel=false,scanned=false,backupReady=false,sdReady=false,complete=false,resumeReady=false,recoveryReady=false;
 const activity=[];let downloadAbort,messageTimer,demoDrives,originalConfirmed=false;
 let artworkCatalog=null,artwork=[],artworkFiles=new Map(),artworkIds=new Set(),artworkControls=[];
+let reviewingArtwork=false,listedArtwork,resultsScroll=0;
+const categories={'model-images':'Models',wallpapers:'Wallpapers','startup-screens':'Startup'};
 const sdPhases=['sd-verified','verified',...FIRMWARE_PHASES];
 const stepKeys=['release','radio','backup','sd','verify'];
 const stepDone=new Map();let revealStep=null,completionShown=false;
@@ -143,29 +145,7 @@ function draw(){
   $('firmware-backup-note').textContent=(skipped?'No original firmware backup was saved.':'The original firmware stays in your backup folder and ZIP.')+' Firmware copying cannot be cancelled once it begins.';
   $('recovery-instructions').hidden=skipped;
   $('install').textContent=sdReady&&!pending&&!complete?'Continue update':'Install update';$('next-steps').hidden=!complete;
-  const artworkLocked=active||!!engine?.journal;
-  const allSelected=artworkIds.size>0&&artworkIds.size===artworkCatalog?.length;
-  $('choose-artwork').disabled=artworkLocked;
-  $('choose-artwork').textContent=$('artwork-panel').hidden?'Choose images':'Hide images';
-  $('choose-artwork').ariaExpanded=String(!$('artwork-panel').hidden);
-  $('add-all-artwork').disabled=artworkLocked||allSelected;
-  $('add-all-artwork').textContent=allSelected?'All '+artworkIds.size+' selected':'Add all';
-  $('add-all-artwork').classList.toggle('selected',allSelected);
-  $('artwork-next').hidden=ready||!artwork.length;
-  $('artwork-next').textContent=canUse?'Load your release in step 01 to continue with these images.':'Use desktop Chrome or Edge to install these images, or try the demo radio.';
-  $('continue-artwork').disabled=artworkLocked||!ready;
-  $('continue-artwork').textContent=artwork.length?'Continue with selected images':'Continue without extra images';
-  $('clear-artwork').disabled=artworkLocked||!artwork.length;
-  $('artwork-search').disabled=active;$('artwork-category').disabled=active;
-  for(const {input} of artworkControls){input.disabled=artworkLocked;input.checked=artworkIds.has(input.value);}
-  // A startup screen can also be listed as a wallpaper at the same SD path.
-  const fileCount=artworkIds.size!==artwork.length?artwork.length+' file'+(artwork.length===1?'':'s')+' · ':'';
-  $('artwork-summary').textContent=artwork.length?(allSelected?'All ':'')+artworkIds.size+' image'+(artworkIds.size===1?'':'s')+' selected · '+fileCount+(artwork.reduce((n,f)=>n+f.size,0)/1048576).toFixed(1)+' MB':'No extra images selected';
-  $('artwork-lock-note').hidden=!engine?.journal;
-  if(engine?.journal)$('step-artwork').open=false;
-  $('artwork-selection').replaceChildren();for(const item of artwork){const li=document.createElement('li');li.textContent=item.title+' → /'+item.path;$('artwork-selection').append(li);}
-  $('artwork-after-install').hidden=!complete||!artwork.length;
-  $('completion-artwork').hidden=!artwork.length||demo;
+  drawArtwork(active||!!engine?.journal,ready,canUse);
   drawSteps();
   const completion=$('completion-dialog');
   if(!complete){
@@ -193,10 +173,62 @@ function getEngine(saved){
   }
   Object.assign(engine,{sd,boot,backup,files:payload});return engine;
 }
+function drawArtwork(locked,ready,canUse){
+  const count=artworkIds.size,allSelected=count>0&&count===artworkCatalog?.length;
+  $('choose-artwork').disabled=locked;
+  $('choose-artwork').textContent=count?'Edit images':'Choose images';
+  $('add-all-artwork').disabled=locked||allSelected;
+  $('add-all-artwork').textContent=allSelected?'All '+count+' selected':'Add all';
+  $('add-all-artwork').classList.toggle('selected',allSelected);
+  $('artwork-next').hidden=ready||!count;
+  $('artwork-next').textContent=canUse?'Load your release in step 01 to continue with these images.':'Use desktop Chrome or Edge to install these images, or try the demo radio.';
+  $('continue-artwork').disabled=locked||!ready;
+  $('continue-artwork').textContent=scanned?'Continue to backup':count?'Continue with selected images':'Continue without extra images';
+  $('clear-artwork').hidden=!count;
+  $('clear-artwork').disabled=locked||!count;
+  $('artwork-lock-note').hidden=!engine?.journal;
+  if(engine?.journal){
+    closeArtwork();
+    $('step-artwork').open=false;
+  }
+  $('artwork-after-install').hidden=!complete||!count;
+  $('completion-artwork').hidden=!count||demo;
+  if(listedArtwork!==artwork){
+    // A startup screen can also be listed as a wallpaper at the same SD path.
+    const unique=count!==artwork.length?artwork.length+' file'+(artwork.length===1?'':'s')+' · ':'';
+    const bytes=artwork.reduce((n,f)=>n+f.size,0);
+    const size=bytes<1048576?Math.ceil(bytes/1024)+' KB':(bytes/1048576).toFixed(1)+' MB';
+    const total=count?count+' image'+(count===1?'':'s')+' selected · '+unique+size:'No extra images selected';
+    $('artwork-summary').textContent=(allSelected?'All ':'')+total;
+    $('artwork-total').textContent=total;
+    $('artwork-selection').replaceChildren();
+    for(const item of artwork){
+      const li=document.createElement('li');li.textContent=item.title+' → /'+item.path;
+      $('artwork-selection').append(li);
+    }
+    listedArtwork=artwork;
+  }
+  if(artworkControls.length&&!$('artwork-panel').hidden){
+    $('artwork-done').textContent=scanned?'Continue to backup':ready?'Continue to radio':'Done';
+    for(const id of ['artwork-done','artwork-search','artwork-category','artwork-brand','artwork-selected','artwork-reset'])$(id).disabled=locked;
+    for(const {input} of artworkControls){input.disabled=locked;input.checked=artworkIds.has(input.value);}
+    filterArtwork(false);
+  }else if(engine?.journal&&artworkControls.length&&!artworkControls[0].input.disabled){
+    for(const {input} of artworkControls)input.disabled=true;
+  }
+}
+function closeArtwork(){
+  const panel=$('artwork-panel');
+  if(panel.open)panel.close();
+  panel.hidden=true;
+}
+function resetFilters(){
+  reviewingArtwork=false;resultsScroll=0;$('artwork-grid').scrollTop=0;
+  for(const id of ['artwork-search','artwork-category','artwork-brand'])$(id).value='';
+}
 function resetArtwork(){
   artwork=[];artworkIds=new Set();artworkFiles=new Map();artworkCatalog=null;artworkControls=[];
-  $('artwork-panel').hidden=true;$('artwork-grid').replaceChildren();
-  $('artwork-search').value='';$('artwork-category').value='';
+  closeArtwork();resetFilters();$('artwork-grid').replaceChildren();
 }
 function artworkFor(manifest,ids=artworkIds){
   // Until a ZIP is verified, paths are provisional. Recompute them against
@@ -204,58 +236,151 @@ function artworkFor(manifest,ids=artworkIds){
   return ids.size?selectArtwork(withModelDefault(manifest??{files:[]}),artworkCatalog.filter(item=>ids.has(item.id))):[];
 }
 function applyArtwork(ids){
+  if(ids.size===artworkIds.size&&[...ids].every(id=>artworkIds.has(id)))return;
   const chosen=artworkFor(files?release:null,ids);
   artwork=chosen;artworkIds=ids;artworkFiles=new Map();clearPreview();
   stage('Artwork selection updated.',files?'Continue to check the radio before backup. Selected images copy with the SD files.':'Choose your release ZIP in step 01 or try the demo radio.');
 }
 function changeArtwork(ids){
   if(busy||engine?.journal)return;
-  try{applyArtwork(ids);}catch(error){message(error.message);}
+  const errorNote=$('artwork-error');
+  errorNote.hidden=true;
+  try{applyArtwork(ids);}catch(error){
+    if($('artwork-panel').hidden)message(error.message);
+    else{errorNote.textContent=error.message;errorNote.hidden=false;}
+  }
   draw();
 }
-function filterArtwork(){
-  const query=$('artwork-search').value.trim().toLowerCase(),group=$('artwork-category').value;
-  let count=0;for(const {item,card} of artworkControls){card.hidden=!!((group&&item.group!==group)||(query&&!((item.title+' '+item.file).toLowerCase().includes(query))));if(!card.hidden)count++;}
-  $('artwork-results').textContent=count+' images shown';
+const searchKey=text=>text.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+function filterArtwork(resetScroll=true){
+  const group=$('artwork-category').value,brand=$('artwork-brand').value;
+  const words=$('artwork-search').value.split(/\s+/).map(searchKey).filter(Boolean);
+  const showBrands=!group||group==='model-images';
+  $('artwork-brand').hidden=!showBrands;
+  $('artwork-filters').hidden=reviewingArtwork;
+  $('artwork-groups').hidden=reviewingArtwork;
+  for(const button of $('artwork-groups').children)button.ariaPressed=String(button.value===group);
+  $('artwork-selected').ariaPressed=String(reviewingArtwork);
+  $('artwork-selected').textContent=reviewingArtwork?'Back to results':'Selected ('+artworkIds.size+')';
+  let count=0,missing=0,hasBundled=false;
+  for(const control of artworkControls){
+    const {item,card,key}=control,selected=artworkIds.has(item.id);
+    const matches=reviewingArtwork?selected:
+      (!group||item.group===group)&&(!showBrands||!brand||control.brand===brand)&&words.every(word=>key.includes(word));
+    card.hidden=!matches;
+    if(matches){count++;if(!selected)missing++;if(control.bundled)hasBundled=true;}
+  }
+  $('artwork-hint').textContent=hasBundled?'ZIP images install if missing. Select them to replace existing copies.':
+    files?'Selected files are checked before installation.':'Selections stay in this tab while you load your release.';
+  $('artwork-results').textContent=count+' image'+(count===1?'':'s')+(reviewingArtwork?' selected':' shown');
+  $('artwork-reset').hidden=reviewingArtwork||!(words.length||brand||group);
+  const bulk=$('artwork-matched');
+  bulk.hidden=reviewingArtwork||!count;
+  bulk.disabled=busy||!!engine?.journal||!count||reviewingArtwork;
+  bulk.textContent=missing?(missing===count?'Add '+count+' shown':'Add '+missing+' remaining'):'Remove '+count+' shown';
+  $('artwork-empty').hidden=count>0;
+  $('artwork-empty').textContent=reviewingArtwork?'No images selected. Go back to results to choose some.':'No matches. Try a different search or reset the filters.';
+  if(resetScroll)$('artwork-grid').scrollTop=0;
 }
 function renderArtwork(){
   artworkControls=[];$('artwork-grid').replaceChildren();
-  for(const item of artworkCatalog){
-    const card=document.createElement('label');card.className='artwork-card';
-    const input=document.createElement('input');input.type='checkbox';input.value=item.id;input.checked=artworkIds.has(item.id);
-    const img=document.createElement('img');img.src=artworkThumbnailURL(item);img.alt='';img.loading='lazy';img.width=320;img.height=192;
+  const brands=new Map(),groups=Object.keys(categories);
+  // Models first in the grid. Preserve the trusted catalog and install order.
+  const sorted=[...artworkCatalog].sort((a,b)=>groups.indexOf(a.group)-groups.indexOf(b.group));
+  for(const item of sorted){
+    const model=item.group==='model-images';
+    const brand=model&&typeof item.brand==='string'?item.brand:'';
+    if(brand)brands.set(brand,(brands.get(brand)||0)+1);
+    const card=document.createElement('label');card.className=model?'artwork-card model':'artwork-card';
+    const input=document.createElement('input');input.type='checkbox';input.value=item.id;
+    const img=document.createElement('img');img.alt='';img.loading='lazy';img.width=320;img.height=192;img.src=artworkThumbnailURL(item);
     const title=document.createElement('strong');title.textContent=item.title;
-    const detail=document.createElement('small');detail.textContent=({'model-images':'Model image','wallpapers':'Wallpaper','startup-screens':'Startup screen'})[item.group];
+    const detail=document.createElement('small');
+    const caption=model?(item.radioFile||item.file):item.group==='wallpapers'?'Wallpaper':'Startup screen';
     input.onchange=()=>{const ids=new Set(artworkIds);if(input.checked)ids.add(item.id);else ids.delete(item.id);changeArtwork(ids);};
-    for(const node of [input,img,title,detail])card.append(node);$('artwork-grid').append(card);artworkControls.push({item,card,input});
+    const key=[brand,item.title,item.file,item.radioFile||''].map(searchKey).join(' ');
+    for(const node of [input,img,title,detail])card.append(node);
+    $('artwork-grid').append(card);artworkControls.push({item,card,input,brand,key,detail,caption});
   }
-  filterArtwork();
+  const tabs=$('artwork-groups');tabs.replaceChildren();
+  for(const group of ['',...groups]){
+    const button=document.createElement('button');
+    button.value=group;
+    const count=sorted.filter(item=>!group||item.group===group).length;
+    button.textContent=(categories[group]||'All')+' ('+count+')';
+    button.onclick=()=>{$('artwork-category').value=group;filterCategory();};
+    tabs.append(button);
+  }
+  const select=$('artwork-brand');select.replaceChildren();
+  for(const name of ['',...[...brands.keys()].sort()]){
+    const option=document.createElement('option');option.value=name;
+    option.textContent=name?name+' ('+brands.get(name)+')':'All brands';
+    select.append(option);
+  }
 }
-function openArtwork(addAll){
+async function openArtwork(addAll){
   if($(addAll?'add-all-artwork':'choose-artwork').disabled)return;
-  if(!addAll&&!$('artwork-panel').hidden){
-    $('artwork-panel').hidden=true;draw();return;
-  }
-  return action('Loading the artwork collection…',async()=>{
+  const panel=$('artwork-panel');
+  if(!addAll&&!panel.hidden){closeArtwork();return;}
+  await action('Loading the artwork collection…',async()=>{
     const catalog=artworkCatalog??await loadCatalog();
     if(cancel)throw Error('Artwork selection cancelled. No radio files changed.');
     if(!catalog.length)throw Error('The artwork collection is empty. Retry or continue without images.');
     artworkCatalog=catalog;
     if(addAll){
-      applyArtwork(new Set(catalog.map(item=>item.id)));
-      $('artwork-search').value='';$('artwork-category').value='';$('artwork-grid').scrollTop=0;
-    }else{
-      stage('Choose your artwork.','Select any images you want, or continue with none. Your selections will copy before the firmware.');
+      applyArtwork(new Set(catalog.map(item=>item.id)));resetFilters();
+    }else if(scanned)stage('Preview ready.','Changing your selection will require another radio check.');
+    else stage('Choose your artwork.','Select any images you want, or continue with none. Your selections will copy before the firmware.');
+    if(!artworkControls.length)renderArtwork();
+    // The user may have browsed the collection before selecting a ZIP.
+    const included=new Map(files?release.files.map(f=>[f.path,f.sha256]):[]);
+    for(const control of artworkControls){
+      control.bundled=included.get(control.item.path)===control.item.sha256;
+      control.detail.textContent=control.caption+(control.bundled?' · Included in ZIP':'');
     }
-    if(!artworkControls.length)renderArtwork();else filterArtwork();
-    $('artwork-panel').hidden=false;$('step-artwork').open=true;
+    if(!artworkIds.size)reviewingArtwork=false;
+    $('artwork-error').hidden=true;
+    panel.hidden=false;$('step-artwork').open=true;
   },'artwork');
+  if(!panel.hidden&&!panel.open){
+    panel.showModal();
+    $('artwork-close').focus({preventScroll:true});
+  }
+}
+function continueArtwork(){
+  if(busy||$('continue-artwork').disabled)return;
+  closeArtwork();$('step-artwork').open=false;showStep(scanned?'backup':'radio');
 }
 $('choose-artwork').onclick=()=>openArtwork(false);
 $('add-all-artwork').onclick=()=>openArtwork(true);
 $('clear-artwork').onclick=()=>changeArtwork(new Set());
-$('continue-artwork').onclick=()=>{if(busy||$('continue-artwork').disabled)return;$('step-artwork').open=false;showStep('radio');};
-$('artwork-search').oninput=filterArtwork;$('artwork-category').onchange=filterArtwork;
+$('continue-artwork').onclick=continueArtwork;
+$('artwork-done').onclick=()=>files?continueArtwork():closeArtwork();
+$('artwork-close').onclick=closeArtwork;
+$('artwork-panel').onclose=()=>{if(!$('artwork-panel').open)$('artwork-panel').hidden=true;};
+$('artwork-selected').onclick=()=>{
+  if(!reviewingArtwork)resultsScroll=$('artwork-grid').scrollTop;
+  reviewingArtwork=!reviewingArtwork;filterArtwork();
+  if(!reviewingArtwork)$('artwork-grid').scrollTop=resultsScroll;
+};
+$('artwork-reset').onclick=()=>{resetFilters();filterArtwork();$('artwork-search').focus();};
+$('artwork-search').oninput=$('artwork-brand').onchange=()=>filterArtwork();
+function filterCategory(){
+  if(['wallpapers','startup-screens'].includes($('artwork-category').value))$('artwork-brand').value='';
+  filterArtwork();
+}
+$('artwork-category').onchange=filterCategory;
+$('artwork-matched').onclick=()=>{
+  if(reviewingArtwork||busy||engine?.journal)return;
+  const shown=artworkControls.filter(({card})=>!card.hidden).map(({item})=>item.id);
+  const ids=new Set(artworkIds),add=shown.some(id=>!ids.has(id));
+  for(const id of shown){if(add)ids.add(id);else ids.delete(id);}
+  changeArtwork(ids);
+};
+function artworkProgress(n,total){
+  progress(n,total);
+  $('stage-detail').textContent=n+' of '+total+' selected files checked.';
+}
 async function restoreArtworkSelection(journal,candidate){
   if(journal.artwork===undefined||Array.isArray(journal.artwork)&&!journal.artwork.length){resetArtwork();engine=null;return;}
   if(!Array.isArray(journal.artwork))throw Error('Invalid saved artwork selection.');
@@ -407,6 +532,10 @@ function chooseFolder(kind,step,buttonId){
         showReplacements(j.operations.filter(op=>op.operation==='update'&&selected.has(op.path.toLowerCase())).map(op=>op.path));
       }else{
         if(buttonId==='resume-backup')throw Error('Choose the original folder containing the backup journal.');
+        // A fresh backup must never inherit recovery-only files or the old plan.
+        if(artwork.some(item=>item.recoveryOnly)){
+          applyArtwork(new Set(artworkCatalog.filter(item=>artworkIds.has(item.id)).map(item=>item.id)));
+        }
         backup=fs;backupReady=sdReady=resumeReady=recoveryReady=false;if(engine)engine.journal=null;
       }
     }
@@ -428,7 +557,7 @@ $('scan').onclick=()=>action('Checking the radio…',async()=>{
   clearPreview();
   if(!demo&&!(await boot.exists('INFO_UF2.TXT')))throw Error('Select the root of EDGETX_UF2.');
   await loadModelDefault(release,getEngine().files);
-  if(artwork.length){stage('Downloading and checking selected images…','All selected images are checked before any radio files are changed.');artworkFiles=await loadArtwork(artwork,{cancel:()=>cancel,progress});log(artwork.length+' selected artwork files downloaded and checksummed.');}
+  if(artwork.length){stage('Downloading and checking selected images…','All selected images are checked before any radio files are changed.');artworkFiles=await loadArtwork(artwork,{cancel:()=>cancel,progress:artworkProgress,releaseFiles:files});log(artwork.length+' selected artwork files verified.');}
   let phase,started;
   function onStage(title){
     const now=performance.now();
@@ -464,7 +593,7 @@ $('confirm-skip-backup').onclick=()=>{
 };
 $('install').onclick=()=>action('Installing the update…',async()=>{
   if(!sdReady&&engine?.journal?.modelDefaultSha256)await loadModelDefault(release,engine.files,engine.journal.modelDefaultSha256);
-  if(!sdReady&&artwork.length&&!artworkFiles.size)artworkFiles=await loadArtwork(artwork,{cancel:()=>cancel,progress});
+  if(!sdReady&&artwork.length&&!artworkFiles.size)artworkFiles=await loadArtwork(artwork,{cancel:()=>cancel,progress:artworkProgress,releaseFiles:files});
   const installer=getEngine();
   try{
     if(!sdReady){

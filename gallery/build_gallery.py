@@ -34,7 +34,7 @@ DEFAULT_MODEL = Path('model-images/Stratos 700 #1.png')
 DEFAULT_WALLPAPER = Path('wallpapers/01_Cobalt_Glass.png')
 FEATURE = Path('wallpapers/Tangerine cobalt solar tide-2.png')
 INSTALL = {
-    'model-images': 'Copy the radio PNG to /IMAGES/. If Electric or Nitro shows the white outline, name a copy of the PNG after the aircraft shown on the dashboard.',
+    'model-images': 'Copy the radio PNG to /IMAGES/. Open Tools → Model Image and choose your aircraft. Use All images if it isn’t in the matches.',
     'wallpapers': 'Copy to /IMAGES/Wallpapers/ and apply as your background in Appearance → Wallpaper &amp; Startup.',
     'startup-screens': 'Copy to /IMAGES/Wallpapers/ and apply as your startup image in Appearance → Wallpaper &amp; Startup.',
 }
@@ -50,6 +50,25 @@ def preview_path(path):
 def download_path(path):
     # Finder allows color separators that FAT-formatted radio cards cannot store.
     return path.with_name(path.name.replace(':', '-'))
+
+
+# Older entries only name the aircraft. Keep display metadata separate from
+# the filenames and checksums used for installation and backup recovery.
+MODEL_BRANDS = {
+    'Align': ('align',), 'Avant': ('avant',), 'Mikado': ('mikado',),
+    'Miniature Aircraft': ('miniature aircraft', 'whiplash'),
+    'OMPHOBBY': ('omphobby', 'omp'), 'SAB': ('sab', 'competizione'),
+    'Tron': ('tron', 'elite 700'),
+    'XLPower': ('xlpower', 'nimbus', 'stratos', 'ultimate'),
+}
+
+
+def model_brand(title):
+    name = title.casefold() + ' '
+    for brand, prefixes in MODEL_BRANDS.items():
+        if any(name.startswith(prefix + ' ') for prefix in prefixes):
+            return brand
+    return 'Other'
 
 
 def name_for(path, catalog):
@@ -83,10 +102,11 @@ def tile_markup():
 
 
 def image_card(path, title, size, radio):
-    url = quote(path.as_posix())
+    url = quote((Path('tiles') / path.with_suffix('.webp')).as_posix())
     page = quote(preview_path(path).as_posix())
     label = html.escape(title)
-    search = html.escape((title + ' ' + path.stem).lower())
+    brand = model_brand(title) if path.parent.name == 'model-images' else ''
+    search = html.escape(f'{title} {path.stem} {radio.stem} {brand}'.lower())
     return f'''<article class="card" data-search="{search}">
         <a class="picture" href="{page}" aria-label="Preview {label} on KSE Touch">
           <img src="{url}" width="{size[0]}" height="{size[1]}" loading="lazy" alt="{label}">
@@ -250,6 +270,7 @@ def main(destination=None):
                 })
                 if folder == 'model-images':
                     original = out / published
+                    items[-1]['brand'] = model_brand(items[-1]['title'])
                     items[-1]['radioFile'] = asset.name
                     with Image.open(original) as full:
                         items[-1]['original'] = {'size': original.stat().st_size,

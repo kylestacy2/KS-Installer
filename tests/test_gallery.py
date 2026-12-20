@@ -10,6 +10,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'gallery'))
@@ -55,6 +56,19 @@ class GalleryTests(unittest.TestCase):
         sync.main(self.master)
         self.assertEqual(gallery.png_files(self.root / 'model-images'), [])
 
+    def test_sync_removes_private_render_path_but_preserves_other_chunks(self):
+        source = self.master / 'Model Images/Render.png'
+        metadata = PngInfo()
+        metadata.add_text('Author', 'Studio')
+        image = Image.new('RGBA', (64, 48), (22, 33, 88, 99))
+        image.save(source, pnginfo=metadata)
+        expected = source.read_bytes()
+        metadata.add_text('File', '/Users/artist/private.blend', zip=True)
+        image.save(source, pnginfo=metadata)
+        sync.main(self.master)
+        self.assertEqual((self.root / 'model-images/Render.png').read_bytes(), expected)
+        self.assertNotEqual(source.read_bytes(), expected)
+
     def test_missing_master_folder_stops_before_changing_any_collection(self):
         original = self.image(self.root / 'model-images/Keep.png')
         self.image(self.master / 'Model Images/New.png')
@@ -81,6 +95,9 @@ class GalleryTests(unittest.TestCase):
             self.assertLessEqual(len(Path(name).name.encode()), 14)
             self.assertEqual(archive.read(name), (out / 'radio' / Path(name).name).read_bytes())
             self.assertNotEqual(archive.read(name), original)
+        index = (out / 'index.html').read_text()
+        self.assertIn('src="tiles/model-images/Nimbus%20Blue-Purple.webp"', index)
+        self.assertIn('href="radio/' + Path(name).name + '" download', index)
         detail = (out / 'preview/model-images/Nimbus Blue-Purple.html').read_text()
         self.assertIn('../../../site-nav.css', detail)
         self.assertIn('src="../../preview.js"', detail)
@@ -92,6 +109,7 @@ class GalleryTests(unittest.TestCase):
         for item in catalog['items']:
             image_path = out / item['id']
             if item['group'] == 'model-images':
+                self.assertEqual(item['brand'], 'XLPower')
                 self.assertEqual(item['original'], {'width': 1200, 'height': 700, 'size': len(original),
                                                     'sha256': hashlib.sha256(original).hexdigest()})
                 image_path = out / 'radio' / item['radioFile']
@@ -103,6 +121,16 @@ class GalleryTests(unittest.TestCase):
                 self.assertLessEqual(tile.width, 320)
                 self.assertLessEqual(tile.height, 192)
         self.assertEqual(catalog['items'][1]['path'], name)
+
+    def test_model_brands_include_legacy_names_and_avoid_partial_matches(self):
+        for name, expected in [
+            ('OMP M2 V3 Sport', 'OMPHOBBY'), ('OMPHOBBY M1', 'OMPHOBBY'),
+            ('Competizione', 'SAB'), ('Tron 5.5', 'Tron'), ('Elite 700', 'Tron'),
+            ('Whiplash 730E', 'Miniature Aircraft'), ('Stratos 200', 'XLPower'),
+            ('SABre', 'Other'), ('Edge 540', 'Other'),
+        ]:
+            with self.subTest(name=name):
+                self.assertEqual(gallery.model_brand(name), expected)
 
     def test_radio_png_bounds_and_alpha_preserve_originals(self):
         for w in (2047, 2048, 2170):

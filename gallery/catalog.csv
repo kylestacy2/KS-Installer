@@ -9,7 +9,6 @@ model-images/Nimbus 550N Red_White.png,Nimbus 550N Red White,nim550rw
 model-images/Nimbus 550N White:Purple.png,Nimbus 550N White Purple,nim550wp
 model-images/Nimbus 550N White:Purple:Black.png,Nimbus 550N White Purple Black,nim550wpb
 model-images/OMP M7R Pink.png,OMP M7R Pink,ompm7pink
-model-images/Whiplash 730E #1.png,Whiplash 730E #1,whip730e1
 model-images/Nimbus 550N V2.png,Nimbus 550N V2,nim550nv2
 model-images/OMP M1 PRO.png,OMP M1 Pro,ompm1pro
 model-images/OMP M2 V3 Pro.png,OMP M2 V3 Pro,ompm2v3p
@@ -27,7 +26,6 @@ model-images/Stratos 700 #1.png,Stratos 700 · 1,str700-1
 model-images/Stratos 700 #2.png,Stratos 700 · 2,str700-2
 model-images/Ultimate 700 #2.png,Ultimate 700,ult700-2
 model-images/Ultimate 700 3B.png,Ultimate 700 3B,ult7003b
-model-images/Ultimate Nitro2.png,Ultimate Nitro · 2,ultnitro2
 model-images/Ultimate Nitro3.png,Ultimate Nitro · 3,ultnitro3
 model-images/Whiplash Nitro.png,Whiplash Nitro,whipnitro
 startup-screens/splash.png,KSE Orange,
@@ -56,3 +54,120 @@ wallpapers/KSE Light.png,KSE Light,
 wallpapers/Lagoon Sunrise in Flowing Pigment-10.png,Lagoon Sunrise In Flowing Pigment,
 wallpapers/Tangerine cobalt solar tide-2.png,Tangerine Cobalt Solar Tide,
 wallpapers/Twilight opal flowing S-curve-5.png,Twilight Opal Flowing S-Curve,
+model-images/XLPower Specter 700 V2 LE.png,XLPower Specter 700 V2 LE,spec700le
+model-images/XLPower Specter 700 Nitro.png,XLPower Specter 700 Nitro,spec700n
+model-images/XLPower Wraith E 760 V3.png,XLPower Wraith E 760 V3,wraith760
+model-images/XLPower Stratos 200 3B.png,XLPower Stratos 200 3B,str2003b
+model-images/XLPower Stratos 200 Orange.png,XLPower Stratos 200 Orange,str200org
+model-images/XLPower Specter 700.png,XLPower Specter 700,specter7
+model-images/XLPower 550.png,XLPower 550,xl550
+model-images/XLPower Specter 700 V2 Ultimate 3B.png,XLPower Specter 700 V2 Ultimate 3B,specult3b
+model-images/SAB ILGoblin Pro 420.png,SAB ILGoblin Pro 420,ilgpro420
+model-images/SAB ILGoblin Pro 520.png,SAB ILGoblin Pro 520,ilgpro520
+model-images/SAB Goblin Kraken 580.png,SAB Goblin Kraken 580,krak580
+model-images/SAB Goblin Kraken 580 Nitro.png,SAB Goblin Kraken 580 Nitro,krak580n
+model-images/SAB Goblin RAW 420 Competition.png,SAB Goblin RAW 420 Competition,raw420c
+model-images/SAB Goblin RAW 580.png,SAB Goblin RAW 580,raw580
+model-images/SAB Urukay Genesis.png,SAB Urukay Genesis,urukayg
+model-images/Tron 7.0 Dnamic.png,Tron 7.0 Dnamic,tron70d
+model-images/Tron 5.5 Gemini.png,Tron 5.5 Gemini,tron55gem
+model-images/Tron 5.5 Orion.png,Tron 5.5 Orion,tron55ori
+model-images/Tron 5.5 E.png,Tron 5.5 E,tron55e
+model-images/Tron 5.8 Heritage.png,Tron 5.8 Heritage,tron58h
+model-images/Mikado LOGO 700 V2.png,Mikado LOGO 700 V2,logo700v2
+model-images/Mikado GLOGO 690 SX.png,Mikado GLOGO 690 SX,glogo690
+model-images/MA Interceptor G.png,Miniature Aircraft Interceptor G,maintrg
+model-images/MA Fury 57 Super N.png,Miniature Aircraft Fury 57 Super N,mafury57
+model-images/MA Interceptor 620N USA.png,Miniature Aircraft Interceptor 620N USA,ma620nus
+model-images/MA Interceptor 620N Orange.png,Miniature Aircraft Interceptor 620N Orange,ma620nor
+model-images/MA Interceptor 620N Red.png,Miniature Aircraft Interceptor 620N Red,ma620nre
+model-images/MA Interceptor 620E Pink.png,Miniature Aircraft Interceptor 620E Pink,ma620epi
+model-images/MA Interceptor 620E Green.png,Miniature Aircraft Interceptor 620E Green,ma620egr
+model-images/MA Interceptor 620E Yellow.png,Miniature Aircraft Interceptor 620E Yellow,ma620eye
+model-images/OMP M6.png,OMPHOBBY M6,ompm6
+model-images/OMP M7.png,OMPHOBBY M7,ompm7
+model-images/OMP M4.png,OMPHOBBY M4,ompm4
+model-images/OMP M4 MAX.png,OMPHOBBY M4 MAX,ompm4max
+model-images/OMP M2 EVO MK2.png,OMPHOBBY M2 EVO MK2,ompm2ev2
+model-images/OMP M1 EVO.png,OMPHOBBY M1 EVO,ompm1evo
+model-images/OMP M1 V3 Pro Orange.png,OMPHOBBY M1 V3 Pro Orange,omp1por
+model-images/OMP M1 V3 Pro Green.png,OMPHOBBY M1 V3 Pro Green,omp1pgr
+model-images/OMP M1 V3 Pro Yellow.png,OMPHOBBY M1 V3 Pro Yellow,omp1pye
+model-images/OMP M2 V3 Pro Green.png,OMPHOBBY M2 V3 Pro Green,omp2pgr
+model-images/OMP M2 V3 Pro Orange.png,OMPHOBBY M2 V3 Pro Orange,omp2por
+model-images/OMP M2 V3 Pro Yellow.png,OMPHOBBY M2 V3 Pro Yellow,omp2pye
+model-images/OMP M2 V3 Sport Pink.png,OMPHOBBY M2 V3 Sport Pink,omp2spi
+model-images/MA Interceptor 620E USA.png,Miniature Aircraft Interceptor 620E USA,ma620eus
+model-images/XLPower Specter 700 V2 Nitro Ultimate Purple.png,XLPower Specter Nitro Ultimate Purple,sp700npur
+model-images/XLPower Specter 700 V2 Electric Ultimate Purple.png,XLPower Specter E Ultimate Purple,sp700epur
+model-images/XLPower Nimbus 550E Yellow Red Sunburst NC02.png,XLPower Nimbus 550E Yellow/Red,nim55e02
+model-images/XLPower Nimbus 550E Red White Blue Sunburst NC04.png,XLPower Nimbus 550E Red/White/Blue,nim55e04
+model-images/XLPower Nimbus 550E Pink Purple NC05.png,XLPower Nimbus 550E Pink/Purple,nim55e05
+model-images/XLPower Nimbus 550E Red Blue NC06.png,XLPower Nimbus 550E Red/Blue,nim55e06
+model-images/XLPower Nimbus 550E Green Blue NC07.png,XLPower Nimbus 550E Green/Blue,nim55e07
+model-images/XLPower Nimbus 550E Black Red NC08.png,XLPower Nimbus 550E Black/Red,nim55e08
+model-images/XLPower Nimbus 550E Blue Magenta NC09.png,XLPower Nimbus 550E Blue/Magenta,nim55e09
+model-images/XLPower Nimbus 550N Yellow Red Sunburst NC02.png,XLPower Nimbus 550N Yellow/Red,nim55n02
+model-images/XLPower Nimbus 550N Red White Blue Sunburst NC04.png,XLPower Nimbus 550N Red/White/Blue,nim55n04
+model-images/XLPower Nimbus 550N Pink Purple NC05.png,XLPower Nimbus 550N Pink/Purple,nim55n05
+model-images/XLPower Nimbus 550N Red Blue NC06.png,XLPower Nimbus 550N Red/Blue,nim55n06
+model-images/XLPower Nimbus 550N Green Blue NC07.png,XLPower Nimbus 550N Green/Blue,nim55n07
+model-images/XLPower Nimbus 550N Black Red NC08.png,XLPower Nimbus 550N Black/Red,nim55n08
+model-images/XLPower Nimbus 550N Blue Magenta NC09.png,XLPower Nimbus 550N Blue/Magenta,nim55n09
+model-images/XLPower Specter 700 V2 Nitro Orange.png,XLPower Specter Nitro Orange,sp700norg
+model-images/XLPower Specter 700 V2 3B Red.png,XLPower Specter 700 3B Red,sp7003br
+model-images/MA Whiplash 730E Neon Orange.png,Miniature Aircraft 730E Neon Org,wh73neon
+model-images/MA Whiplash 730E Snake.png,Miniature Aircraft 730E Snake,wh73snake
+model-images/MA Whiplash 730E Racing Green.png,Miniature Aircraft 730E Racing Grn,wh73race
+model-images/MA Whiplash 730E Green.png,Miniature Aircraft 730E Green,wh73green
+model-images/MA Whiplash 730E Stomp.png,Miniature Aircraft 730E Stomp,wh73stomp
+model-images/MA Whiplash 730E US.png,Miniature Aircraft 730E US,wh73us
+model-images/MA Whiplash 730E Fire.png,Miniature Aircraft 730E Fire,wh73fire
+model-images/MA Whiplash 730E Gold.png,Miniature Aircraft 730E Gold,wh73gold
+model-images/MA Whiplash 730E Cool Blue.png,Miniature Aircraft 730E Cool Blue,wh73blue
+model-images/MA Whiplash 730E White.png,Miniature Aircraft 730E White,wh73white
+model-images/Align T-Rex 700N Flybar.png,Align TRex700N Flybar,trex700nf
+model-images/Tron 5.5 Orion Light Blue Pink.png,Tron 5.5 Orion Pink,tron55pnk
+model-images/Tron 7.0 Advance Yellow Grey.png,Tron 7.0 Advance Yel,tr70advy
+model-images/Tron 7.0 Advance Orange White.png,Tron 7.0 Advance Org,tr70advo
+model-images/Tron NiTron 90 Bert Kammerer Edition.png,Tron NiTron 90 BK,nit90bk
+model-images/Tron NiTron 50 Heritage.png,Tron NiTron 50 Htg,nit50h
+model-images/Tron NiTron 50 Yellow.png,Tron NiTron 50 Yellow,nit50y
+model-images/Tron NiTron 50 Orange.png,Tron NiTron 50 Orange,nit50o
+model-images/Tron NiTron 90 Green.png,Tron NiTron 90 Green,nit90g
+model-images/Tron 7.0 Orange White.png,Tron 7.0 Org White,tr70ow
+model-images/Tron 5.8 Orange White.png,Tron 5.8 Org White,tr58ow
+model-images/Avant Aurora E.png,Avant Aurora E,aurorae
+model-images/Avant Aurora N.png,Avant Aurora N,auroran
+model-images/XLPower Specter 700 V2 Electric Pink Blue Gold C14.png,XLPower Specter E Pink,sp700e14
+model-images/XLPower Specter 700 V2 Electric Lime Black C15.png,XLPower Specter E Lime,sp700e15
+model-images/XLPower Specter 700 V2 Electric Scarlet Black C16.png,XLPower Specter E Scarlet,sp700e16
+model-images/XLPower Specter 700 V2 Electric Red Blue Gold C17.png,XLPower Specter E Gold,sp700e17
+model-images/XLPower Specter 700 V2 Electric Red White C18.png,XLPower Specter E Red,sp700e18
+model-images/XLPower Specter 700 V2 Electric Green Blue C19.png,XLPower Specter E Green,sp700e19
+model-images/XLPower Specter 700 V2 Electric Red Blue C20.png,XLPower Specter E Red Blue,sp700e20
+model-images/XLPower Specter 700 V2 Nitro Yellow Red NC02.png,XLPower Specter N Yellow,sp700n02
+model-images/XLPower Specter 700 V2 Nitro Red White NC05.png,XLPower Specter N Red,sp700n05
+model-images/XLPower Specter 700 V2 Nitro Green Blue NC06.png,XLPower Specter N Green,sp700n06
+model-images/XLPower Specter 700 V2 Nitro Orange Blue NC07.png,XLPower Specter N Org Blue,sp700n07
+model-images/XLPower Specter 700 V2 Nitro Violet Pink NC08.png,XLPower Specter N Violet,sp700n08
+model-images/SAB Goblin 700 Kyle Stacy Edition.png,SAB Goblin 700 KSE,g700kse
+model-images/SAB Goblin RAW 700 Kyle Stacy Edition.png,SAB RAW 700 KSE,raw700kse
+model-images/SAB ilGoblin PRO 700 Kyle Stacy Edition.png,SAB iL Pro 700 KSE,il700kse
+model-images/SAB ilGoblin PRO 700 Orange.png,SAB iL Pro 700,il700pro
+model-images/SAB ilGoblin Piuma.png,SAB iL Piuma E,ilpiuma
+model-images/SAB ilGoblin Piuma Nitro.png,SAB iL Piuma N,ilpiuman
+model-images/SAB ilGoblin 590 Orange.png,SAB ilGoblin 590,il590
+model-images/SAB Genesis F3C Green.png,SAB Genesis F3C Grn,genf3c
+model-images/SAB Goblin RAW 700 Nitro Green.png,SAB RAW 700 N,raw700n
+model-images/SAB ilGoblin Competizione Nitro.png,SAB Competizione N,ilcompn
+model-images/SAB Goblin Mini Genesis.png,SAB Mini Genesis,minigen
+model-images/SAB Goblin RAW 420 Yellow.png,SAB RAW 420,raw420
+model-images/SAB Goblin RAW 500 Orange.png,SAB RAW 500,raw500
+model-images/SAB Goblin Genesis Sport Orange.png,SAB Genesis Sport,gensport
+model-images/SAB Genesis F3C Orange.png,SAB Genesis F3C Org,genf3co
+model-images/SAB Genesis F3C Pink Blue.png,SAB Genesis F3C PB,genf3cpb
+model-images/SAB Genesis F3C Pink Yellow.png,SAB Genesis F3C PY,genf3cpy
+model-images/SAB Genesis F3C Yellow.png,SAB Genesis F3C Yel,genf3cy
+model-images/SAB ILGoblin Pro 420 White.png,SAB iL Pro 420 White,il420wh
+model-images/SAB Goblin RAW 580 White Orange.png,SAB RAW 580 Orange,raw580wo
