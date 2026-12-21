@@ -75,12 +75,12 @@ export class BrowserFS {
   async exists(path){try{await this.file(path);return true;}catch(e){if(e.name==='NotFoundError')return false;throw e;}}
   async openWriter(path,onCreate){
     if(this.readOnly)throw Error('Firmware drive is read-only except for the dedicated UF2 copy step');
-    if(onCreate && await this.exists(path))throw Error('New file already exists: '+path);
+    if(onCreate && await this.exists(path))throw Object.assign(Error('New file already exists: '+path),{notCreated:true});
     const handle=await this.file(path,true);
     if(onCreate){
       // getFileHandle creates an empty entry even if createWritable fails.
       const file=await handle.getFile();
-      if(file.size!==0)throw Error('File changed during creation: '+path);
+      if(file.size!==0)throw Object.assign(Error('File changed during creation: '+path),{notCreated:true});
       // If a new file could not be written, only the still-empty entry we
       // just created is eligible for cleanup. An unplug or ambiguous handle
       // leaves it for inspection on the next scan.

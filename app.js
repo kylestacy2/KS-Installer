@@ -3,13 +3,14 @@ import {loadPackage,loadRelease,encode} from './zip.js';
 import {Installer,parseUF2,JOURNAL,FIRMWARE_PHASES,loadJournal,readJournal} from './core.js';
 import {BrowserFS,separateHandles} from './fs.js';
 import {makeDemo} from './demo.js';
-import {loadCatalog,loadArtwork,selectArtwork,recoverArtwork,artworkThumbnailURL,modelDefault,isModelDefault,withModelDefault,loadModelDefault} from './artwork.js';
+import {loadCatalog,loadArtwork,selectArtwork,recoverArtwork,artworkThumbnailURL,withModelDefault,loadModelDefault} from './artwork.js';
 const $=id=>document.getElementById(id);
 // pinned: the latest published release (release.json); release: the package in use.
 let pinned,release,files,sd,boot,backup,engine,demo=false,busy=false,cancel=false,scanned=false,backupReady=false,sdReady=false,complete=false,resumeReady=false,recoveryReady=false;
 const activity=[];let downloadAbort,messageTimer,demoDrives,originalConfirmed=false;
 let artworkCatalog=null,artwork=[],artworkFiles=new Map(),artworkIds=new Set(),artworkControls=[];
 let reviewingArtwork=false,listedArtwork,resultsScroll=0;
+let copyPaths=new Map();
 const categories={'model-images':'Models',wallpapers:'Wallpapers','startup-screens':'Startup'};
 const sdPhases=['sd-verified','verified',...FIRMWARE_PHASES];
 const stepKeys=['release','radio','backup','sd','verify'];
@@ -70,18 +71,21 @@ function clearPreview(){
   clearManualRecovery();
   engine=null;scanned=backupReady=sdReady=complete=resumeReady=recoveryReady=false;
   $('plan').hidden=true;$('sd-result').textContent=initialInstallHint;
-  showReplacements([]);
+  showImageCopies([]);
 }
-function showReplacements(paths){
-  const warning=paths.length+' existing image file'+(paths.length===1?'':'s')+' will be replaced.';
-  $('replace-images').hidden=$('skip-replacements').hidden=!paths.length;
-  const replacesDefault=paths.some(p=>p.toLowerCase()===modelDefault.path.toLowerCase());
-  $('replace-count').textContent=warning+(replacesDefault?' Includes /IMAGES/default.png.':'')+' Review filenames';
-  $('skip-replacements').textContent=warning+(replacesDefault?' This includes /IMAGES/default.png.':'')+' Without a backup the originals cannot be restored.';
-  $('replace-files').replaceChildren();
-  for(const path of paths){
+function showImageCopies(copies){
+  copyPaths=new Map(copies.map(c=>[c.source.toLowerCase(),c.path]));
+  listedArtwork=null;
+  $('image-copies').hidden=$('skip-copies').hidden=!copies.length;
+  const count=copies.length;
+  const message=count+' existing image'+(count===1?'':'s')+' will keep '+(count===1?'its':'their')+' original filename.';
+  $('copy-count').textContent=message+' Review both filenames';
+  $('skip-copies').textContent=message+' Different images use separate names.';
+  $('copy-files').replaceChildren();
+  for(const {source,path,existing} of copies){
     const li=document.createElement('li');
-    li.textContent=path;$('replace-files').append(li);
+    li.textContent='Keep /'+source+' → '+(existing?'Reuse':'Add')+' /'+path;
+    $('copy-files').append(li);
   }
 }
 function reconnectRequired(){
@@ -203,7 +207,7 @@ function drawArtwork(locked,ready,canUse){
     $('artwork-total').textContent=total;
     $('artwork-selection').replaceChildren();
     for(const item of artwork){
-      const li=document.createElement('li');li.textContent=item.title+' → /'+item.path;
+      const li=document.createElement('li');li.textContent=item.title+' → /'+(copyPaths.get(item.path.toLowerCase())??item.path);
       $('artwork-selection').append(li);
     }
     listedArtwork=artwork;
@@ -270,8 +274,8 @@ function filterArtwork(resetScroll=true){
     card.hidden=!matches;
     if(matches){count++;if(!selected)missing++;if(control.bundled)hasBundled=true;}
   }
-  $('artwork-hint').textContent=hasBundled?'ZIP images install if missing. Select them to replace existing copies.':
-    files?'Selected files are checked before installation.':'Selections stay in this tab while you load your release.';
+  $('artwork-hint').textContent=hasBundled?'Images included in the ZIP install automatically. Existing pictures keep their filenames.':
+    files?'Matching images are reused. Different pictures with the same name are kept separately.':'Selections stay in this tab while you load your release.';
   $('artwork-results').textContent=count+' image'+(count===1?'':'s')+(reviewingArtwork?' selected':' shown');
   $('artwork-reset').hidden=reviewingArtwork||!(words.length||brand||group);
   const bulk=$('artwork-matched');
@@ -525,11 +529,7 @@ function chooseFolder(kind,step,buttonId){
         if(archived){release=candidate;files=archived.files;showRelease();}
         backup=fs;
         getEngine(j).journal=j;journalState();scanned=true;complete=false;$('reconnected').checked=false;
-        const selected=new Set(artwork.map(f=>f.path.toLowerCase()));
-        if(j.modelDefaultSha256){
-          for(const file of engine.manifest.files)if(isModelDefault(file))selected.add(file.path.toLowerCase());
-        }
-        showReplacements(j.operations.filter(op=>op.operation==='update'&&selected.has(op.path.toLowerCase())).map(op=>op.path));
+        showImageCopies(engine.imageCopies);
       }else{
         if(buttonId==='resume-backup')throw Error('Choose the original folder containing the backup journal.');
         // A fresh backup must never inherit recovery-only files or the old plan.
@@ -566,7 +566,8 @@ $('scan').onclick=()=>action('Checking the radio…',async()=>{
     if(title){progress(0,1);stage(title+'…','Keep the radio connected. This check only reads files.');}
   }
   const summary=await getEngine().scan({onStage});onStage();scanned=true;
-  showReplacements(summary.replacements);
+  showImageCopies(summary.imageCopies);
+  for(const {source,path,existing} of summary.imageCopies)log('Keeping /'+source+' → '+(existing?'Reuse':'Add')+' /'+path);
   $('plan').hidden=false;$('plan-summary').textContent=summary.operations.length+' file changes · '+summary.files+' existing files · '+(summary.bytes/1048576).toFixed(1)+' MB of SD files to back up';
   $('plan-files').replaceChildren();for(const op of summary.operations){const li=document.createElement('li');li.textContent=op.operation.toUpperCase()+'  '+op.path;$('plan-files').append(li);}
   $('plan-notes').replaceChildren();for(const text of summary.notes){const p=document.createElement('p');p.textContent=text;$('plan-notes').append(p);}

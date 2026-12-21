@@ -41,7 +41,10 @@ for(const skip of [false,true])test('Model Image upgrade preserves recovery data
   assert.equal(ops.get(tool),'update');
   assert.equal(ops.get(helper),'add');
   assert(!ops.has(modifier));
-  assert.deepEqual(preview.replacements,['images/DEFAULT.PNG']);
+  const expected=skip?['images/DEFAULT.PNG',wallpaper]:['images/DEFAULT.PNG'];
+  assert.deepEqual(preview.imageCopies.map(c=>c.source).sort(),expected.sort());
+  assert(!ops.has('images/DEFAULT.PNG'));
+  for(const copy of preview.imageCopies)assert.equal(ops.get(copy.path),'add');
   for(const path of caches)assert.equal(ops.get(path),'remove');
   for(const path of personal)assert(!ops.has(path),path);
   if(skip)await engine.skipBackup({confirmed:true});else await engine.createBackup();
@@ -50,7 +53,9 @@ for(const skip of [false,true])test('Model Image upgrade preserves recovery data
   assert.equal((await engine.verifyFinal({reconnected:true})).phase,'verified');
   for(const path of caches)assert(!await f.sd.exists(path),path);
   for(const [path,bytes] of originals)assert.deepEqual(await f.sd.read(path),bytes,path);
+  assert.deepEqual(await f.sd.read('images/DEFAULT.PNG'),encode('old outline'));
   for(const [path,bytes] of Object.entries(payload)){
-    if(!originals.has(path))assert.deepEqual(await f.sd.read(path==='IMAGES/default.png'?'images/DEFAULT.PNG':path),bytes,path);
+    const copy=preview.imageCopies.find(c=>c.source.toLowerCase()===path.toLowerCase());
+    if(copy||!originals.has(path))assert.deepEqual(await f.sd.read(copy?.path??path),bytes,path);
   }
 });

@@ -110,6 +110,20 @@ export function alternatePath(item,legacy=false){
   return folder+(item.group==='model-images'&&!legacy?'K'+item.sha256.slice(0,9):'KSE-'+item.sha256.slice(0,16))+'.png';
 }
 
+// Reuse the gallery's original content-based name across installs. Leave
+// room for a counter within the 14-byte EdgeTX model bitmap field.
+export function* alternatePaths(item){
+  // Model Image excludes legacy root startup screens by the "splash" prefix.
+  const first=/^images\/splash[^/]*\.png$/i.test(item.path)
+    ?item.path.slice(0,item.path.indexOf('/')+1)+'splash'+item.sha256.slice(0,4)+'.png'
+    :alternatePath(item);
+  yield first;
+  for(let n=1;n<=99;n++){
+    const path=first.slice(0,-6)+String(n).padStart(2,'0')+'.png';
+    if(path!==first)yield path;
+  }
+}
+
 export function selectArtwork(manifest,items){
   return destinations(manifest,items,false);
 }

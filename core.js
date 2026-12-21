@@ -1,6 +1,6 @@
 import {encode,utf8,sha256,safePath,matchesJournalRelease} from './zip.js';
 import {createBackupZip,verifyBackupZip} from './backup-zip.js';
-import {validateArtwork,artworkIdentity,modelDefault,isModelDefault} from './artwork.js';
+import {validateArtwork,artworkIdentity,modelDefault,isModelDefault,alternatePaths} from './artwork.js';
 export const JOURNAL='installation.json';
 const INSTALL_PLAN='installation-plan.json';
 export const UF2_FILENAME='KSE.UF2';
@@ -21,24 +21,82 @@ export const ownProgram=p=>ROOTS.some(r=>p.toLowerCase().startsWith(r.toLowerCas
 const legacy=p=>/^SCRIPTS\/TOOLS\/Flight Modifier\.(lua|luac)$/i.test(p);
 const hasExistingElrs=before=>Object.keys(before).some(p=>/^SCRIPTS\/TOOLS\/[^/]*(elrs|expresslrs)[^/]*\.(lua|luac)$/i.test(p));
 const preservedElrs=(path,hasElrs)=>hasElrs&&/elrs/i.test(path)&&/^SCRIPTS\/TOOLS\//i.test(path);
-// Preserve existing themes/images except the checked helicopter outline
-// and destinations explicitly selected in the artwork picker.
-const preservedAsset=(path,existing)=>/^(?:THEMES|IMAGES)\//i.test(path)&&existing.has(path.toLowerCase());
+// Model artwork is personal data even when its name matches a release file.
+const imageFile=path=>/^IMAGES\/(?:Wallpapers\/)?[^/]+\.png$/i.test(path);
+const widgetPicture=path=>/^WIDGETS\/KSETouch\/(?:default1?|fixedwing)\.png$/i.test(path);
+const preservedAsset=(path,existing)=>(/^(?:THEMES|IMAGES)\//i.test(path)||widgetPicture(path))&&existing.has(path.toLowerCase());
 const check=(value,message)=>{if(!value)throw Error(message);};
 const pathKey=path=>safePath(path).toLowerCase();
-function imageReplacements(manifest,paths){
-  const keys=new Set(paths.map(pathKey));
-  for(const file of manifest.files)if(isModelDefault(file))keys.add(pathKey(file.path));
-  return keys;
+const pendingImage='SCRIPTS/IMGR/pending.txt';
+// Include the handoff record and numbered recovery archives (001–999).
+const imageRecovery=/^SCRIPTS\/IMGR\/(?:pending\.(?:txt|tmp)|selected\.tmp|keeping\.txt|keep(?!000)\d{3}\.(?:txt|tmp|img))$/i;
+// IMGR1 records contain up to three "hex(from)|hex(to)|size,a,b" moves.
+// A name that is currently absent can matter just as much as an existing
+// image. Only compare basenames. Never open a path taken from the journal.
+export async function checkModelImageWrites(sd,writes,names){
+  const targets=writes.filter(op=>/^IMAGES\/[^/]+\.(png|bmp)$/i.test(op.path));
+  if(!targets.length)return;
+  const journal=names?names.find(p=>p.toLowerCase()===pendingImage.toLowerCase()):pendingImage;
+  if(!journal||(!names&&!await sd.exists(journal)))return;
+  // Match the on-radio read bound. Unknown records cannot identify a
+  // conflicting image. Preserve them for the radio without blocking unrelated work.
+  const {size}=await sd.stat(journal);
+  if(size>4096)return;
+  const bytes=await sd.read(journal);
+  check(bytes.length===size,'Model Image recovery record changed. Check the card again.');
+  const lines=new TextDecoder().decode(bytes).split('\n');
+  if(lines[0]!=='IMGR1')return;
+  const reserved=new Set();
+  for(const line of lines.slice(3,6)){
+    const move=/^([a-f\d]+)\|([a-f\d]+)\|\d+,\d+,\d+$/i.exec(line);
+    if(!move)continue;
+    for(const hex of [move[1],move[2]]){
+      if(hex.length>240||hex.length%2)continue;
+      const name=new TextDecoder().decode(Uint8Array.from(hex.match(/../g),pair=>parseInt(pair,16)));
+      if(name!=='.imgr.png')reserved.add('images/'+name.toLowerCase());
+    }
+  }
+  const conflicts=targets.filter(op=>reserved.has(op.path.toLowerCase())).map(op=>'/'+op.path);
+  check(!conflicts.length,'Model Image has an unfinished save involving '+conflicts.join(', ')+
+    '. Deselect the conflicting images in KS Installer or finish recovery in Tools → Model Image on the radio. Keep pending.txt and the images.');
+}
+// Keep the release/catalog identity unchanged. Derive copy paths from trusted
+// hashes and the original inventory, including on resume. A journal cannot
+// supply a new download name or redirect the bytes to a different folder.
+function imageCopies(files,before,existing){
+  const reserved=new Set(files.map(f=>pathKey(f.path))),used=new Map(),copies=[];
+  for(const f of files){
+    if(!imageFile(f.path))continue;
+    const source=existing.get(pathKey(f.path));
+    if(!source||before[source].sha256===f.sha256)continue;
+    const group=/^IMAGES\/[^/]+$/i.test(source)?'model-images':'wallpapers';
+    let path;
+    for(const candidate of alternatePaths({path:source,sha256:f.sha256,group})){
+      const key=pathKey(candidate);
+      if(reserved.has(key))continue;
+      const other=used.get(key);
+      if(other){
+        if(other.sha256===f.sha256){path=other.path;break;}
+        continue;
+      }
+      const found=existing.get(key);
+      if(!found)path??=candidate;
+      else if(before[found].sha256===f.sha256){path=found;break;}
+    }
+    check(path,'No free alternate name for /'+source+'. Existing images were kept.');
+    used.set(pathKey(path),{path,sha256:f.sha256});
+    copies.push({source,path,existing:existing.has(pathKey(path))});
+  }
+  return copies;
 }
 function checkPreservedFile(path,size){
   check(size!==0,'Empty file at '+path+'. Keep a copy and restore the original before retrying. For an interrupted first install with no previous settings or artwork, move just that empty file off the SD card and scan again.');
 }
-function preservedFiles(manifest,existing,selected){
+function preservedFiles(manifest,existing){
   const paths=[];
   for(const f of manifest.files){
     const key=pathKey(f.path);
-    if(preservedAsset(f.path,existing)&&!selected.has(key)&&f.size!==0)paths.push(existing.get(key));
+    if(preservedAsset(f.path,existing)&&f.size!==0)paths.push(existing.get(key));
   }
   const settings=existing.get(pathKey(manifest.settings.path));
   if(settings)paths.push(settings);
@@ -213,7 +271,10 @@ export async function identify(sd,boot,{cancel,onStage,useReceipt=false}={}){
 }
 // Fingerprint the same files at preview and immediately before writing.
 // Untouched bulk media/logs only need their paths and sizes until backup.
-const checkpointFile=(key,targets)=>!/^(?:images|sounds|logs)\//.test(key)||targets.has(key);
+// Include existing installer-named copies so a retry can reuse the exact
+// bytes even if an earlier name has since become available.
+const checkpointFile=(key,targets)=>!/^(?:images|sounds|logs)\//.test(key)||targets.has(key)||
+  /^images\/(?:k[a-f0-9]{9}|splash[a-f0-9]{4}|wallpapers\/kse-[a-f0-9]{16})\.png$/.test(key);
 async function fingerprint(fs,path){
   if(fs.fingerprint)return fs.fingerprint(path);
   const bytes=await fs.read(path);
@@ -259,27 +320,31 @@ export async function inventory(fs,progress=()=>{},cancel=()=>false){
   }
   return result;
 }
-export function buildPlan(manifest,before,{replaceAssets=[]}={}){
-  const selected=imageReplacements(manifest,replaceAssets);
+export function buildPlan(manifest,before){
   const plan=[],notes=[];
   const existing=pathIndex(Object.keys(before));
   pathIndex([...manifest.files.map(f=>f.path),manifest.settings.path]);
   // An interrupted create can leave a zero-byte file even after the tab
   // closes. Its provenance is unknown. Never overwrite it or bless it as
   // preserved data just because its filename exists.
-  for(const path of preservedFiles(manifest,existing,selected))checkPreservedFile(path,before[path].size);
+  for(const path of preservedFiles(manifest,existing))checkPreservedFile(path,before[path].size);
+  const copies=imageCopies(manifest.files,before,existing);
   const hasElrs=hasExistingElrs(before);
   // The private distributor also supports older packages that omit this
   // independent tool and never opted in to removing the legacy copy.
   const removeLegacy=!manifest.download&&!manifest.useCardReceipt;
-  const packagePaths=new Set(manifest.files.map(f=>pathKey(f.path)));
+  const packagePaths=new Map(manifest.files.map(f=>[pathKey(f.path),f]));
   const add=(path,after)=>{path=existing.get(pathKey(path))||path;const prior=before[path]?.sha256||null;if(prior!==after)plan.push({path,before:prior,after,operation:after===null?'remove':prior?'update':'add'});};
   for(const f of manifest.files){
     check(!isReceipt(f.path)&&!/^RADIO\/|^MODELS\/|^flights-count/i.test(f.path),'Package contains protected radio files');
+    check(!imageRecovery.test(f.path),'Package contains protected Model Image recovery files.');
     check(!protectedUser(f.path)||f.path==='SCRIPTS/RF2/PREFS/README.txt','Package contains personal preferences');
     if(preservedElrs(f.path,hasElrs)){notes.push('Your existing ExpressLRS tool will be kept.');continue;}
-    if(preservedAsset(f.path,existing)&&!selected.has(pathKey(f.path))){notes.push('Other themes and unselected images will be kept.');continue;}
+    if(preservedAsset(f.path,existing)){notes.push('Existing pictures and themes will be kept.');continue;}
     add(f.path,f.sha256);
+  }
+  for(const {source,path} of new Map(copies.map(c=>[pathKey(c.path),c])).values()){
+    add(path,packagePaths.get(pathKey(source)).sha256);
   }
   const settings=Object.keys(before).some(p=>/^SCRIPTS\/RF2\/settings(?:_backup|_pending)?\.lua$/i.test(p));
   if(!settings)add(manifest.settings.path,manifest.settings.sha256);
@@ -297,14 +362,15 @@ export function buildPlan(manifest,before,{replaceAssets=[]}={}){
   }
   const keys=new Set();for(const op of plan){const key=pathKey(op.path);check(!keys.has(key),'Duplicate install operation');keys.add(key);}
   plan.sort((a,b)=>a.path.localeCompare(b.path));
-  const replacements=plan.filter(op=>op.operation==='update'&&selected.has(pathKey(op.path))).map(op=>op.path);
-  if(replacements.some(p=>pathKey(p)===pathKey(modelDefault.path)))notes.push('The white helicopter outline will replace /IMAGES/default.png.');
-  if(replacements.length)notes.push(replacements.length+' existing image file'+(replacements.length===1?'':'s')+' will be replaced.');
-  return {operations:plan,notes:[...new Set(notes)],replacements};
+  if(copies.some(c=>pathKey(c.source)===pathKey(modelDefault.path)))notes.push('Your /IMAGES/default.png stays active. The KSE outline has a separate filename.');
+  return {operations:plan,notes:[...new Set(notes)],imageCopies:copies};
 }
-export async function verifyInventory(fs,expected,progress=()=>{},include=()=>true,useReceipt=false){
+export async function verifyInventory(fs,expected,progress=()=>{},include=()=>true,useReceipt=false,plannedWrites){
   const reader=fs.readPass?.()??fs;
-  const names=(await reader.list()).filter(p=>!useReceipt||!isReceipt(p)),index=checkFileList(names,Object.keys(expected));
+  const names=(await reader.list()).filter(p=>!useReceipt||!isReceipt(p));
+  // Use the fresh listing so a save started since preview can be named.
+  if(plannedWrites)await checkModelImageWrites(reader,plannedWrites,names);
+  const index=checkFileList(names,Object.keys(expected));
   const selected=names.filter(include);
   await checkFiles(selected,p=>fingerprint(reader,p),(p,entry,done)=>{
     check(entry.sha256===expected[index.get(pathKey(p))].sha256,'File changed or failed verification: '+p);
@@ -350,6 +416,7 @@ export class Installer {
   #planSha256=null;
   #artwork=[];
   #releasePaths;
+  #copySources=new Map();
   get backupSkipped(){return !!this.journal&&this.journal===this.#unbackedJournal;}
   constructor({manifest,files,sd,boot,backup,artwork=[],progress=()=>{},cancel=()=>false,status=()=>{}}){
     Object.assign(this,{manifest,files,sd,boot,backup,progress,cancel,status});this.busy=false;this.journal=null;
@@ -368,7 +435,11 @@ export class Installer {
     const selected=new Set(this.#artwork.map(f=>pathKey(f.path)));
     return {...this.manifest,files:[...this.manifest.files.filter(f=>!selected.has(pathKey(f.path))),...this.#artwork]};
   }
-  makePlan(before){return buildPlan(this.installManifest,before,{replaceAssets:this.#artwork.map(f=>f.path)});}
+  makePlan(before){return buildPlan(this.installManifest,before);}
+  get imageCopies(){
+    const j=this.journal;
+    return j?.imagePolicy==='keep-both-v1'?imageCopies(this.installManifest.files,j.before,pathIndex(Object.keys(j.before))):[];
+  }
   async lock(action){check(!this.busy,'An operation is already running.');this.busy=true;try{return await action();}finally{this.busy=false;}}
   async record(){
     // Opting out keeps only this tab's verification state, never a recovery file.
@@ -397,12 +468,12 @@ export class Installer {
     if(checkpointFile(key,this.#releasePaths))return true;
     return operations?operations.has(key):(this.journal?.operations||[]).some(o=>pathKey(o.path)===key);
   }
-  async checkpoint(expected){
+  async checkpoint(expected,plannedWrites){
     // Pre-write checkpoints retain complete path-set checks. Untouched bulk
     // media/log contents are backed up but not compared again; nothing there is written
     // unless it is an explicit, checksummed release/operation target.
     const operations=new Set((this.journal?.operations||[]).map(op=>pathKey(op.path)));
-    return verifyInventory(this.sd,expected,this.progress,p=>this.checkpointIncludes(p,operations),this.useReceipt);
+    return verifyInventory(this.sd,expected,this.progress,p=>this.checkpointIncludes(p,operations),this.useReceipt,plannedWrites);
   }
   async scan({onStage}={}){return this.lock(async()=>{
     this.preview=this.before=this.plan=this.identity=this.journal=null;
@@ -416,17 +487,18 @@ export class Installer {
     const radioPath=Object.keys(preview).find(p=>p.toLowerCase()==='radio/radio.yml');
     check(preview[radioPath]?.sha256===this.identity.radioHash,'Radio settings changed during the preview. Scan again.');
     const plan=this.makePlan(preview);
+    await checkModelImageWrites(reader,plan.operations,this.identity.names);
     // An incomplete fingerprint must never silently classify an existing target
     // as a new file or omit it from the recovery journal.
     for(const op of plan.operations)check(!preview[op.path]||/^[a-f0-9]{64}$/.test(preview[op.path].sha256),'Preview is missing an install-target checksum: '+op.path);
     this.preview=preview;this.plan=plan.operations;this.notes=plan.notes;
     const entries=Object.values(preview),deferred=entries.filter(f=>!f.sha256);
-    return {operations:this.plan,notes:this.notes,replacements:plan.replacements,files:entries.length,bytes:entries.reduce((s,f)=>s+f.size,0),deferredFiles:deferred.length,deferredBytes:deferred.reduce((s,f)=>s+f.size,0)};
+    return {operations:this.plan,notes:this.notes,imageCopies:plan.imageCopies,files:entries.length,bytes:entries.reduce((s,f)=>s+f.size,0),deferredFiles:deferred.length,deferredBytes:deferred.reduce((s,f)=>s+f.size,0)};
   });}
   newJournal(identity,before,operations){
     const journal={schema:1,release:this.manifest.id,artwork:this.artwork,created:new Date().toISOString(),
       board:identity.board,radioHash:identity.radioHash,firmwareHash:identity.firmwareHash,bootInfoHash:identity.bootInfoHash,
-      before,operations,touched:[],firmwareWritten:false};
+      before,operations,touched:[],firmwareWritten:false,imagePolicy:'keep-both-v1'};
     if(this.manifest.zip)journal.packageSha256=this.manifest.zip.sha256;
     const picture=this.releaseFile(modelDefault.path);
     if(isModelDefault(picture))journal.modelDefaultSha256=picture.sha256;
@@ -494,7 +566,7 @@ export class Installer {
     }catch(error){this.journal.phase='backup-incomplete';throw error;}return this.journal;
   });}
   releaseFile(path){
-    return this.#releasePaths.get(pathKey(path))||null;
+    return this.#releasePaths.get(pathKey(path))||this.#copySources.get(pathKey(path))||null;
   }
   allowed(op){
     const supplied=this.releaseFile(op.path);
@@ -507,7 +579,11 @@ export class Installer {
     check(!j.backupSkipped||this.backupSkipped,'An installation without a backup cannot be resumed from a saved journal.');
     check(Array.isArray(j.operations)&&Array.isArray(j.touched)&&j.before&&typeof j.before==='object','Invalid recovery journal');
     const before=pathIndex(Object.keys(j.before)),seen=new Set(),paths=new Set();
+    this.#copySources=new Map(this.imageCopies.map(c=>[pathKey(c.path),this.#releasePaths.get(pathKey(c.source))]));
     for(const op of j.operations){const key=pathKey(op.path);check(!seen.has(key)&&this.allowed(op),'Journal contains an unrecognized file operation');seen.add(key);paths.add(op.path);check(op.before===(j.before[before.get(key)]?.sha256||null),'Backup journal mismatch');check(!op.before||before.get(key)===op.path,'Backup path spelling differs from the journal');}
+    for(const [key,file] of this.#copySources){
+      check(before.has(key)||seen.has(key),'Missing image copy from installation plan: '+file.path);
+    }
     check(new Set(j.touched).size===j.touched.length&&j.touched.every(p=>paths.has(p)),'Invalid recovery list');
     check(await sha256(await this.originalFirmware())===j.firmwareHash,this.backupSkipped?'Original firmware reference is unavailable':'Firmware backup is damaged');
     const radio=await this.sd.read('RADIO/radio.yml');
@@ -519,8 +595,7 @@ export class Installer {
   }
   checkPreservedData(){
     const before=this.journal.before,existing=pathIndex(Object.keys(before));
-    const selected=imageReplacements(this.manifest,this.#artwork.map(item=>item.path));
-    for(const path of preservedFiles(this.installManifest,existing,selected))checkPreservedFile(path,before[path].size);
+    for(const path of preservedFiles(this.installManifest,existing))checkPreservedFile(path,before[path].size);
   }
   async validateCard(){
     const j=this.journal;
@@ -549,6 +624,12 @@ export class Installer {
     }:undefined;
     try{await writeVerified(this.sd,path,bytes,onCreate);}
     catch(error){
+      // BrowserFS refused the create after we recorded intent. Even identical
+      // bytes belong to the card owner in this case, never to rollback.
+      if(creating&&error.notCreated&&!cleanup&&this.journal.touched.at(-1)===path){
+        this.journal.touched.pop();
+        await this.record();
+      }
       // A backed-up install uses the durable rollback checks below.
       if(this.backupSkipped&&cleanup)await cleanup().catch(()=>{});
       throw error;
@@ -557,9 +638,14 @@ export class Installer {
   }
   async install(){return this.lock(async()=>{
     check(this.journal?.phase==='backup-verified'||(this.backupSkipped&&this.journal.phase==='backup-skipped'),'Complete a verified backup or confirm skipping it first.');await this.validateJournal();
+    // A pre-upgrade backup can still restore or verify a completed install.
+    // Never begin an old overwrite plan, even if it had a verified backup.
+    const prior=pathIndex(Object.keys(this.journal.before));
+    check(!this.journal.operations.some(op=>preservedAsset(op.path,prior)),
+      'This older plan would replace existing images or themes. Keep the backup and scan again with a new backup folder.');
     this.checkPreservedData();
     if(!this.backupSkipped)await verifyBackupZip(this.backup,this.journal.archive,{progress:this.progress,cancel:this.cancel});
-    await this.checkpoint(this.journal.before);
+    await this.checkpoint(this.journal.before,this.journal.operations);
     const original=await this.boot.read('CURRENT.UF2');
     check(await sha256(original)===this.journal.firmwareHash,this.backupSkipped?'Firmware changed since preview.':'Firmware changed since backup.');
     for(const op of this.journal.operations){
@@ -590,6 +676,9 @@ export class Installer {
       }
       for(let i=0;i<this.journal.operations.length;i++){
         check(!this.cancel(),'Installation cancelled.');const op=this.journal.operations[i];
+        if(op.before===null&&(imageFile(op.path)||widgetPicture(op.path))){
+          check(!await this.sd.exists(op.path),'Image already exists. Scan again: '+op.path);
+        }
         this.journal.touched.push(op.path);await this.record(); // Intent persisted before changing a radio file.
         if(op.after)await this.writeSD(op.path,this.files.get(this.releaseFile(op.path).path),op.before===null);
         else await this.sd.remove(op.path);
@@ -724,13 +813,27 @@ export class Installer {
     // and settings. Regenerated caches and unrelated files are not install targets.
     const hasElrs=hasExistingElrs(this.journal.before);
     const existing=pathIndex(Object.keys(this.journal.before));
-    const selected=imageReplacements(this.manifest,this.#artwork.map(f=>f.path));
-    const targets=this.installManifest.files.filter(f=>!preservedElrs(f.path,hasElrs)&&(!preservedAsset(f.path,existing)||selected.has(pathKey(f.path))));
+    const updated=new Set(this.journal.operations.map(op=>pathKey(op.path)));
+    const targets=[];
+    for(const f of this.installManifest.files){
+      if(preservedElrs(f.path,hasElrs))continue;
+      const key=pathKey(f.path);
+      if(!preservedAsset(f.path,existing)||updated.has(key))targets.push(f);
+      else if(imageFile(f.path)||widgetPicture(f.path)){
+        const path=existing.get(key);
+        targets.push({path,sha256:this.journal.before[path].sha256});
+      }
+    }
+    for(const [key,file] of this.#copySources){
+      const path=existing.get(key)||this.journal.operations.find(op=>pathKey(op.path)===key)?.path;
+      check(path,'Missing image copy from installation plan: '+file.path);
+      targets.push({path,sha256:file.sha256});
+    }
     if(this.journal.operations.some(op=>pathKey(op.path)===pathKey(this.manifest.settings.path)&&op.after!==null))targets.push(this.manifest.settings);
     const reader=this.sd.readPass?.()??this.sd;
     // Personal data need not match the release but must not be a leftover
     // placeholder, including when resuming a previous installer version.
-    for(const path of preservedFiles(this.installManifest,existing,selected))checkPreservedFile(path,(await reader.stat(path)).size);
+    for(const path of preservedFiles(this.installManifest,existing))checkPreservedFile(path,(await reader.stat(path)).size);
     await checkFiles(targets,async f=>{
       try{return await fingerprint(reader,existing.get(pathKey(f.path))||safePath(f.path));}
       catch(error){throw Error('Cannot read installed file '+f.path+': '+error.message);}

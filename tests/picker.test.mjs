@@ -9,7 +9,7 @@ import {BrowserFS} from '../fs.js';
 import {Installer} from '../core.js';
 import {createBackupZip} from '../backup-zip.js';
 import {sha256} from '../zip.js';
-import {artworkURL,withModelDefault} from '../artwork.js';
+import {alternatePath,artworkURL,withModelDefault} from '../artwork.js';
 import {collection} from './artwork-fixture.mjs';
 const outline=new Uint8Array(await readFile(new URL('../default.png',import.meta.url)));
 const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
@@ -286,7 +286,10 @@ test('selecting a different backup cannot erase a pending firmware attempt',asyn
   assert.deepEqual(f.boot.writes,['KSE.UF2']);
 });
 
-test('Add all shows changed artwork paths and overwrite counts before backup and at skip confirmation',async()=>{
+const copyName=(path,sha256,group='model-images')=>alternatePath({path,sha256,group});
+const outlineCopy=path=>copyName(path,'82d6691e754350d3f63db1b21d0ffa9260447843e67aae8ae1626adf93d5ce25');
+
+test('Add all shows actual alternate paths before backup and at skip confirmation',async()=>{
  const art=await collection(),radio=await makeDemo(),[model,wall,start]=art.catalog.items;
  const path=model.path.toLowerCase(),kept='IMAGES/splash.png';
  const bytes=new TextEncoder().encode('Original image');
@@ -299,15 +302,17 @@ test('Add all shows changed artwork paths and overwrite counts before backup and
  const f=await setup('show-replacements',radio,art);
  await f.click('add-all-artwork');await f.pick('sd');await f.pick('boot');await f.click('scan');
  const n=f.nodes;
- assert(!n['replace-images'].hidden);
- assert.match(n['replace-count'].textContent,/2 existing image files will be replaced/);
- assert.deepEqual(n['replace-files'].children.map(li=>li.textContent).sort(),[path,wall.path].sort());
+ assert(!n['image-copies'].hidden);
+ assert.match(n['copy-count'].textContent,/2 existing images will keep/);
+ const modelCopy=copyName(path,model.sha256),wallCopy=alternatePath(wall);
+ assert.deepEqual(n['copy-files'].children.map(li=>li.textContent).sort(),['Keep /'+path+' → Add /'+modelCopy,'Keep /'+wall.path+' → Add /'+wallCopy].sort());
+ for(const copy of [modelCopy,wallCopy])assert(n['artwork-selection'].children.some(li=>li.textContent.endsWith('/'+copy)));
  assert(!n['plan-notes'].children.some(p=>p.textContent.includes('including matching filenames')));
  await f.click('skip-backup');
- assert(n['skip-backup-dialog'].open&&!n['skip-replacements'].hidden);
- assert.match(n['skip-replacements'].textContent,/2 existing image files will be replaced.*cannot be restored/);
+ assert(n['skip-backup-dialog'].open&&!n['skip-copies'].hidden);
+ assert.match(n['skip-copies'].textContent,/2 existing images will keep.*separate names/);
  await f.click('cancel-skip-backup');await f.click('clear-artwork');
- assert(n['replace-images'].hidden&&n['skip-replacements'].hidden);
+ assert(n['image-copies'].hidden&&n['skip-copies'].hidden);
  assert.equal(f.sd.writes.length,0);
 });
 
@@ -326,26 +331,27 @@ test('cancelling final readback cannot show success and can be retried without c
  assert(f.nodes['completion-dialog'].open);
  assert.deepEqual(f.boot.writes,['KSE.UF2']);
 });
-test('required default replaces a custom file without selecting artwork and lists it even when skipping backup',async()=>{
+test('required default keeps the custom file and installs the outline under a separate name even when skipping backup',async()=>{
  const f=await setup('default-custom'),path='images/DEFAULT.PNG';
  f.sd.files.set(path,new Uint8Array([9,8,7]));
  const personal=await f.sd.read('IMAGES/My helicopter.png');
  await f.pick('sd');await f.pick('boot');await f.click('scan');
  assert.equal(f.sd.writes.length,0);
- assert(!f.nodes['replace-images'].hidden);
- assert.deepEqual(f.nodes['replace-files'].children.map(li=>li.textContent),[path]);
- assert.match(f.nodes['replace-count'].textContent,/default\.png/i);
+ assert(!f.nodes['image-copies'].hidden);
+ assert.deepEqual(f.nodes['copy-files'].children.map(li=>li.textContent),['Keep /'+path+' → Add /'+outlineCopy(path)]);
+ assert.match(f.nodes['copy-count'].textContent,/1 existing image will keep/);
  assert(f.nodes['plan-notes'].children.some(p=>p.textContent.includes('/IMAGES/default.png')));
  await f.click('skip-backup');
- assert.match(f.nodes['skip-replacements'].textContent,/default\.png/i);
+ assert.match(f.nodes['skip-copies'].textContent,/1 existing image will keep/);
  await f.click('confirm-skip-backup');await f.click('install');
- assert.deepEqual(await f.sd.read(path),outline);
- assert.equal(f.sd.writes.filter(p=>p.toLowerCase()==='images/default.png').length,1);
+ assert.deepEqual(await f.sd.read(path),new Uint8Array([9,8,7]));
+ assert.deepEqual(await f.sd.read(outlineCopy(path)),outline);
+ assert.equal(f.sd.writes.filter(p=>p.toLowerCase()==='images/default.png').length,0);
  assert.deepEqual(await f.sd.read('IMAGES/My helicopter.png'),personal);
  await f.pick('sd',undefined,true);await f.pick('boot',undefined,true);f.confirm();
- f.sd.files.get(path)[40]^=1;
+ f.sd.files.get(path)[0]^=1;
  await f.click('verify');assert.match(f.nodes.message.textContent,/default\.png/i);
- f.sd.files.set(path,outline.slice());await f.click('verify');
+ f.sd.files.set(path,new Uint8Array([9,8,7]));await f.click('verify');
  assert.equal(f.nodes['stage-title'].textContent,'Installation verified.');
 });
 
@@ -361,7 +367,7 @@ test('a default supplied in the verified ZIP needs no extra download or rewrite 
  f.sd.files.get(path)[80]^=1;await f.click('verify');assert.match(f.nodes.message.textContent,/default\.png/i);
 });
 
-test('a ZIP containing both M7R outlines previews both replacements and verifies them offline',async()=>{
+test('a ZIP containing both M7R outlines preserves both originals and adds one usable copy offline',async()=>{
  const radio=await makeDemo(),paths=['IMAGES/default.png','WIDGETS/KSETouch/default.png'];
  const previous=new Uint8Array([1,2,3]);
  for(const path of paths){
@@ -372,9 +378,11 @@ test('a ZIP containing both M7R outlines previews both replacements and verifies
  const f=await setup('paired-outline-zip',radio);
  globalThis.fetch=async()=>assert.fail('Both outlines are in the ZIP');
  await f.prepared();
- assert.deepEqual(f.nodes['replace-files'].children.map(li=>li.textContent).sort(),paths);
+ assert.deepEqual(f.nodes['copy-files'].children.map(li=>li.textContent),['Keep /'+paths[0]+' → Add /'+outlineCopy(paths[0])]);
+ assert.deepEqual(await f.sd.read(outlineCopy(paths[0])),outline);
  for(const path of paths){
-  assert.deepEqual(await f.sd.read(path),outline);
+  assert.deepEqual(await f.sd.read(path),previous);
+  assert(!f.sd.writes.includes(path));
   assert.deepEqual(await f.backup.read('SD/'+path),previous);
  }
  await f.pick('sd',undefined,true);await f.pick('boot',undefined,true);f.confirm();
@@ -398,19 +406,21 @@ test('a corrupt installer outline blocks the preview before writing anything',as
  assert.equal(f.sd.writes.length+f.boot.writes.length,0);
 });
 
-test('a backed-up default is restored after a subsequent SD write fails',async()=>{
+test('a backed-up default is untouched and the alternate is removed after a subsequent SD failure',async()=>{
  const f=await setup('default-rollback'),path='IMAGES/Default.png',original=new Uint8Array([4,5,6]);
  f.sd.files.set(path,original.slice());
  await f.pick('sd');await f.pick('boot');await f.click('scan');await f.pick('backup');await f.click('backup');
  assert.deepEqual(await f.backup.read('SD/'+path),original);
  f.sd.fail=(operation,p)=>{
-  if(operation==='write'&&p.startsWith('SCRIPTS/')&&f.sd.writes.includes(path)){
+  if(operation==='write'&&p.startsWith('SCRIPTS/')&&f.sd.writes.includes(outlineCopy(path))){
    f.sd.fail=null;throw Error('Simulated failure after the outline');
   }
  };
  await f.click('install');
  assert.deepEqual(await f.sd.read(path),original);
- assert.equal(f.sd.writes.filter(p=>p===path).length,2);
+ assert(!f.sd.writes.includes(path));
+ assert.equal(f.sd.writes.filter(p=>p===outlineCopy(path)).length,2);
+ assert(!await f.sd.exists(outlineCopy(path)));
  assert.deepEqual(f.boot.writes,[]);
  assert.match(f.nodes.message.textContent,/restored and verified/);
 });
@@ -486,13 +496,14 @@ async function withOriginalOutline(){
  return radio;
 }
 
-test('the published outline upgrades to the M7R on a fresh install without changing the source ZIP',async()=>{
+test('the M7R is added alongside an older installed outline without changing the source ZIP',async()=>{
  const radio=await withOriginalOutline(),path='IMAGES/default.png';
  radio.sd.files.set(path,originalOutline.slice());
  const f=await setup('m7r-upgrade',radio);
  await f.prepared();
- assert.deepEqual(f.nodes['replace-files'].children.map(li=>li.textContent),[path]);
- assert.equal(await sha256(await f.sd.read(path)),'82d6691e754350d3f63db1b21d0ffa9260447843e67aae8ae1626adf93d5ce25');
+ assert.deepEqual(f.nodes['copy-files'].children.map(li=>li.textContent),['Keep /'+path+' → Add /'+outlineCopy(path)]);
+ assert.deepEqual(await f.sd.read(path),originalOutline);
+ assert.equal(await sha256(await f.sd.read(outlineCopy(path))),'82d6691e754350d3f63db1b21d0ffa9260447843e67aae8ae1626adf93d5ce25');
  assert.deepEqual(await f.backup.read('SD/'+path),originalOutline);
  assert.deepEqual(f.files.get(path),originalOutline);
  await f.pick('sd',undefined,true);await f.pick('boot',undefined,true);f.confirm();
@@ -532,7 +543,7 @@ test('an old verified ZIP cannot substitute for damaged M7R artwork',async()=>{
  assert.equal(f.sd.writes.length+f.boot.writes.length,0);
 });
 
-test('selecting an included picture reuses verified ZIP bytes and preserves the replacement preview',async()=>{
+test('selecting an included picture reuses verified ZIP bytes and shows the alternate in the preview',async()=>{
  const art=await collection(),radio=await makeDemo(),wallpaper=art.catalog.items[1];
  const {path,size,sha256:digest}=wallpaper;
  radio.files.set(path,art.files.get(path));
@@ -548,8 +559,9 @@ test('selecting an included picture reuses verified ZIP bytes and preserves the 
  assert.match(card.children[3].textContent,/Included in ZIP/);
  card.children[0].checked=true;card.children[0].onchange();await f.click('artwork-done');
  await f.pick('sd');await f.pick('boot');await f.click('scan');
- assert.deepEqual(f.downloads,[]);assert(!f.nodes['replace-images'].hidden);
- assert(f.nodes['replace-files'].children.some(li=>li.textContent.includes(path)));
+ assert.deepEqual(f.downloads,[]);assert(!f.nodes['image-copies'].hidden);
+ assert(f.nodes['copy-files'].children.some(li=>li.textContent.includes(path)));
  await f.pick('backup');await f.click('backup');await f.click('install');
- assert.deepEqual(await f.sd.read(path),art.files.get(path));assert.deepEqual(f.downloads,[]);
+ assert.deepEqual(await f.sd.read(path),new TextEncoder().encode('my wallpaper'));
+ assert.deepEqual(await f.sd.read(alternatePath(wallpaper)),art.files.get(path));assert.deepEqual(f.downloads,[]);
 });

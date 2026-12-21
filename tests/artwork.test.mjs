@@ -115,12 +115,18 @@ for(const skip of [false,true])test('all selected artwork copies before UF2 and 
   for(const path of ['RADIO/radio.yml','MODELS/model1.yml','SCRIPTS/RF2/settings.lua','IMAGES/My helicopter.png'])assert.equal(await sha256(await f.sd.read(path)),before[path]);
   if(skip)assert.equal(f.backup.writes.length,0);
 });
-test('selected existing images replace only their case-matched targets; originals are backed up and restored',async()=>{
+test('selected images use separate paths, rollback removes only new copies',async()=>{
   const f=await fixture({existing:true}),before=await snapshot(f.sd);await f.engine.install();
-  for(const item of f.artwork){assert.deepEqual(await f.sd.read(item.path.toLowerCase()),f.files.get(item.path));assert.equal(await sha256(await f.backup.read('SD/'+item.path.toLowerCase())),before[item.path.toLowerCase()]);}
+  for(const item of f.artwork){
+    const path=item.path.toLowerCase(),copy=f.engine.imageCopies.find(c=>c.source===path);
+    assert.deepEqual(await f.sd.read(copy.path),f.files.get(item.path));
+    assert.equal(await sha256(await f.sd.read(path)),before[path]);
+    assert.equal(await sha256(await f.backup.read('SD/'+path)),before[path]);
+    assert(!f.sd.writes.includes(path));
+  }
   await new Installer(f).restore();assert.deepEqual(await snapshot(f.sd),before);
 });
-test('any failed SD mutation rolls back both new and replaced artwork before firmware',async t=>{
+test('any failed SD mutation rolls back new artwork and alternate copies before firmware',async t=>{
   for(const existing of [false,true]){
     const prepared=await fixture({existing});
     for(let position=0;position<prepared.engine.plan.length;position++)await t.test('existing='+existing+' position='+position,async()=>{
