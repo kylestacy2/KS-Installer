@@ -78,6 +78,34 @@ class GalleryTests(unittest.TestCase):
         self.assertEqual((self.root / 'model-images/Keep.png').read_bytes(), original)
         self.assertFalse((self.root / 'model-images/New.png').exists())
 
+    def test_radio_export_matches_master_and_is_used_in_both_packs(self):
+        source = self.root / 'model-images/Gold.png'
+        master = self.image(source, (1200, 600))
+        digest = hashlib.sha256(master).hexdigest()
+        export = self.root / 'radio-ready' / f'gold-{digest}.png'
+        export.parent.mkdir()
+        ready = self.image(export, (800, 400), (120, 140, 240, 130))
+        gallery.main()
+        out = self.root / '_site'
+        self.assertEqual((out / 'model-images/Gold.png').read_bytes(), master)
+        self.assertEqual((out / 'radio/Gold.png').read_bytes(), ready)
+        item, = json.loads((out / 'catalog.json').read_text())['items']
+        self.assertEqual(item['sha256'], hashlib.sha256(ready).hexdigest())
+        self.assertEqual(item['original']['sha256'], digest)
+        for name in ('model-images', 'complete'):
+            with ZipFile(out / f'packs/{name}.zip') as archive:
+                self.assertEqual(archive.read('IMAGES/Gold.png'), ready)
+
+        self.image(export, (800, 480))
+        with self.assertRaisesRegex(ValueError, 'Invalid radio export'):
+            gallery.main()
+        # Replacing the master must never select the previous radio export.
+        self.image(source, (1200, 600), (60, 40, 170, 255))
+        gallery.main()
+        with Image.open(out / 'radio/Gold.png') as radio:
+            self.assertEqual(radio.size, (800, 400))
+            self.assertEqual(radio.getpixel((0, 0)), (60, 40, 170, 255))
+
     def test_build_preserves_models_and_sizes_backgrounds_and_downloads(self):
         original = self.image(self.root / 'model-images/Nimbus Blue:Purple.png', (1200, 700))
         self.image(self.root / 'wallpapers/Color #1.png', (1600, 900))

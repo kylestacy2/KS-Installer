@@ -156,6 +156,21 @@ def png_files(folder):
                   key=lambda p: p.name.casefold())
 
 
+def save_radio_model(source, alias, resized, destination):
+    # A sharpened radio export belongs to exactly one revision of its master.
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    export = ROOT / 'radio-ready' / f'{alias}-{digest}.png'
+    if not export.exists():
+        resized.save(destination)
+        return
+    with Image.open(export) as image:
+        if (image.format != 'PNG' or image.mode != 'RGBA' or
+                image.size != resized.size or image.is_animated):
+            raise ValueError(f'Invalid radio export for {source.name}: expected a {resized.size} RGBA PNG')
+        image.load()
+    shutil.copyfile(export, destination)
+
+
 def build_group(out, group, heading, sd_folder, pack_label, catalog, detail_template, radio_assets):
     folder = ROOT / group
     cards = []
@@ -205,7 +220,7 @@ def build_group(out, group, heading, sd_folder, pack_label, catalog, detail_temp
                     # and alpha. Never re-encode smaller originals.
                     if im.width > 800 or im.height > 480:
                         copy = ImageOps.contain(im.convert('RGBA'), (800, 480), Image.Resampling.LANCZOS)
-                        copy.save(radio_dest)
+                        save_radio_model(source, alias, copy, radio_dest)
                         size = copy.size
                     else:
                         shutil.copyfile(dest, radio_dest)

@@ -28,6 +28,8 @@ Maintain the artwork in `../artwork/KSE Images` relative to the KS Installer che
 
 The build preserves model PNGs and fits wallpaper and startup downloads to 800 × 480. The complete SD pack stores identical files with the same installation path once. Different images with the same installation path get an `alt-` prefix for the additional copy. To supply a display title or a short EdgeTX thumbnail filename, add a row to `catalog.csv`.
 
+For a large model with a separately sharpened radio image, store that RGBA PNG in `gallery/radio-ready/<alias>-<sha256>.png`. Use the thumbnail alias and the full SHA-256 of the matching master in `gallery/model-images/`. The radio image must have the same dimensions as the automatic resize. The build copies it unchanged into the installer and both image packs. Changing the master restores automatic resizing until a new matching export is supplied.
+
 ## Preview locally
 
 From the KS Installer checkout, install Pillow with `python3 -m pip install -r gallery/requirements.txt`, run `python3 tools/build-site.py`, then open `_site/gallery/index.html` in a browser. The artwork previews and downloads work offline. To use the installer too, serve `_site` on localhost; see the main README.
